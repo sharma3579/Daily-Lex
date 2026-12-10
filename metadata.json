@@ -1,0 +1,6 @@
+{
+  "name": "DailyLex",
+  "description": "A modern dark-themed daily 5x6 word puzzle game with streaks, ranking tiers, and tactile QWERTY play.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

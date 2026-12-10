@@ -1,0 +1,749 @@
+import type { AchievementId } from '../../game/achievementsConfig';
+import type { CoinTransactionRecord, RankCompletionAward } from '../../game/coinWallet';
+import {
+  AvatarId,
+  BoardThemeId,
+  INITIAL_COINS,
+  PuzzleHistoryEntry,
+  RANKS_CONFIG,
+  RankId,
+  TileState,
+} from '../../game/lexEngine';
+import { AVATAR_CATALOG, BOARD_THEMES } from '../../game/storeCatalog';
+import type { GuessBucket, GuessDistribution, UserStatsRecord } from '../storage/types';
+import { STORAGE_SCHEMA_VERSION } from '../storage/types';
+import { getSupabaseClient } from './client';
+
+export interface RawPlayerRow {
+  telegram_id: number | string;
+  display_name: string;
+  avatar: string;
+  level: number;
+  xp: number;
+  coins: number;
+  streak: number;
+  best_streak: number;
+  streak_freezes: number;
+  active_theme: string;
+  best_score: number;
+  total_points: number;
+  games_played: number;
+  games_won: number;
+  guess_distribution: Record<string, number> | null;
+  last_daily_completed_date: string | null;
+  last_daily_win_date: string | null;
+  last_daily_reward_date: string | null;
+  last_streak_freeze_date: string | null;
+  last_streak_notification_date?: string | null;
+  claimed_streak_milestones?: number[] | null;
+  claimed_level_rewards?: number[] | null;
+  claimed_rank_rewards?: string[] | null;
+  claimed_achievements?: string[] | null;
+  updated_at?: string;
+}
+
+export interface RawInventoryRow {
+  item_type: 'theme' | 'avatar' | 'streak_freeze';
+  item_id: string;
+  quantity: number;
+  owned: boolean;
+}
+
+export interface RawDailyAttemptRow {
+  player: number | string;
+  puzzle_date: string;
+  guesses: string[];
+  evaluations: unknown;
+  hinted_positions: Record<string, string> | null;
+  hints_used: number;
+  elapsed_seconds: number;
+  updated_at?: string;
+}
+
+export interface RawDailyResultRow {
+  id: string;
+  player: number | string;
+  puzzle_date: string;
+  puzzle_number: number;
+  solved: boolean;
+  guesses_used: number;
+  hints_used: number;
+  time_taken_seconds: number;
+  score: number;
+  xp_earned: number;
+  coins_earned: number;
+  guesses: string[];
+  evaluations: unknown;
+  finished_at: string;
+}
+
+export interface RawHistoryItem {
+  puzzleNumber: number;
+  dateKey: string;
+  guessesUsed: number;
+  won: boolean;
+  elapsedSeconds: number;
+  score: number;
+  hintsUsed: number;
+  coinsEarned: number;
+}
+
+export interface RawBootstrapPayload {
+  player: RawPlayerRow;
+  inventory: RawInventoryRow[] | null;
+  history: RawHistoryItem[] | null;
+  puzzleNumber: number;
+  dailyResult: RawDailyResultRow | null;
+  dailyAttempt: RawDailyAttemptRow | null;
+  solvedAnswerWord: string | null;
+  coinTransactions?: CoinTransactionRecord[] | null;
+}
+
+export interface DailyRemoteSessionState {
+  puzzleNumber: number;
+  dateKey: string;
+  guesses: string[];
+  evaluations: TileState[][];
+  hintedLetters: Record<number, string>;
+  hintsUsed: number;
+  elapsedSeconds: number;
+  won: boolean | null;
+  /** Strictly populated ONLY when won === true; empty string during play or on loss */
+  solvedAnswerWord: string;
+  score: number;
+  coinsEarned: number;
+  xpEarned: number;
+}
+
+export interface MappedBootstrapState {
+  telegramId: string;
+  displayName: string;
+  profile: UserStatsRecord;
+  claimedAchievements: AchievementId[];
+  puzzleNumber: number;
+  dailySession: DailyRemoteSessionState;
+}
+
+export interface TelegramAuthResponse {
+  telegramId: string;
+  displayName: string;
+}
+
+const VALID_THEME_IDS = new Set<BoardThemeId>(BOARD_THEMES.map((t) => t.id));
+const VALID_AVATAR_IDS = new Set<AvatarId>(AVATAR_CATALOG.map((a) => a.id));
+
+function isValidThemeId(id: string): id is BoardThemeId {
+  return VALID_THEME_IDS.has(id as BoardThemeId);
+}
+
+function isValidAvatarId(id: string): id is AvatarId {
+  return VALID_AVATAR_IDS.has(id as AvatarId);
+}
+
+function normalizeTileState(val: unknown): TileState {
+  if (val === 'correct' || val === 'present' || val === 'absent' || val === 'tbd') {
+    return val;
+  }
+  return 'empty';
+}
+
+export function normalizeEvaluationsMatrix(raw: unknown): TileState[][] {
+  if (!Array.isArray(raw)) return [];
+  return raw.map((row) =>
+    Array.isArray(row) ? row.map((cell) => normalizeTileState(cell)) : []
+  );
+}
+
+export function normalizeHintedPositions(
+  raw: Record<string, string> | null | undefined
+): Record<number, string> {
+  if (!raw || typeof raw !== 'object') return {};
+  const out: Record<number, string> = {};
+  for (const [key, val] of Object.entries(raw)) {
+    const idx = Number(key);
+    if (Number.isInteger(idx) && idx >= 0 && idx < 5 && typeof val === 'string' && val.length > 0) {
+      out[idx] = val.trim().toUpperCase();
+    }
+  }
+  return out;
+}
+
+export function normalizeGuessDistribution(
+  raw: Record<string, number> | null | undefined
+): GuessDistribution {
+  const dist: GuessDistribution = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0 };
+  if (!raw || typeof raw !== 'object') return dist;
+  for (const bucket of [1, 2, 3, 4, 5, 6] as GuessBucket[]) {
+    const count = Number(raw[String(bucket)] ?? 0);
+    dist[bucket] = Number.isFinite(count) && count >= 0 ? Math.floor(count) : 0;
+  }
+  return dist;
+}
+
+function normalizeIntArray(raw: unknown): number[] {
+  if (!Array.isArray(raw)) return [];
+  const out = new Set<number>();
+  for (const val of raw) {
+    const num = Number(val);
+    if (Number.isInteger(num) && num >= 0) {
+      out.add(num);
+    }
+  }
+  return Array.from(out);
+}
+
+const VALID_RANK_IDS = new Set<string>(RANKS_CONFIG.map((r) => r.id));
+
+function normalizeRankArray(raw: unknown): RankId[] {
+  if (!Array.isArray(raw)) return [];
+  const out = new Set<RankId>();
+  for (const val of raw) {
+    if (typeof val === 'string' && VALID_RANK_IDS.has(val)) {
+      out.add(val as RankId);
+    }
+  }
+  return Array.from(out);
+}
+
+export function mapRawPlayerToProfile(
+  player: RawPlayerRow,
+  ownedThemes: readonly BoardThemeId[],
+  ownedAvatars: readonly AvatarId[],
+  history: readonly PuzzleHistoryEntry[],
+  options?: {
+    coinHistory?: readonly CoinTransactionRecord[];
+    claimedStreakMilestones?: readonly number[];
+    claimedLevelRewards?: readonly number[];
+    claimedRankRewards?: readonly RankId[];
+  }
+): UserStatsRecord {
+  const themes = Array.from(new Set<BoardThemeId>(['midnight', ...ownedThemes]));
+  const avatars = Array.from(new Set<AvatarId>(['headset', 'cyber', ...ownedAvatars]));
+
+  const activeTheme: BoardThemeId =
+    isValidThemeId(player.active_theme) && themes.includes(player.active_theme)
+      ? player.active_theme
+      : 'midnight';
+  const activeAvatar: AvatarId =
+    isValidAvatarId(player.avatar) && avatars.includes(player.avatar)
+      ? player.avatar
+      : 'headset';
+
+  const claimedStreakMilestones =
+    Array.isArray(player.claimed_streak_milestones)
+      ? normalizeIntArray(player.claimed_streak_milestones)
+      : normalizeIntArray(options?.claimedStreakMilestones);
+
+  const claimedLevelRewards =
+    Array.isArray(player.claimed_level_rewards)
+      ? normalizeIntArray(player.claimed_level_rewards)
+      : normalizeIntArray(options?.claimedLevelRewards);
+
+  const claimedRankRewards =
+    Array.isArray(player.claimed_rank_rewards)
+      ? normalizeRankArray(player.claimed_rank_rewards)
+      : normalizeRankArray(options?.claimedRankRewards);
+
+  return {
+    schemaVersion: STORAGE_SCHEMA_VERSION,
+    userId: String(player.telegram_id),
+    streak: Math.max(0, Number(player.streak ?? 0)),
+    maxStreak: Math.max(0, Number(player.best_streak ?? 0)),
+    coins: Math.max(0, Number(player.coins ?? INITIAL_COINS)),
+    level: Math.max(1, Number(player.level ?? 1)),
+    xp: Math.max(0, Number(player.xp ?? 0)),
+    bestScore: Math.max(0, Number(player.best_score ?? 0)),
+    totalPoints: Math.max(0, Number(player.total_points ?? 0)),
+    gamesPlayed: Math.max(0, Number(player.games_played ?? 0)),
+    gamesWon: Math.max(0, Number(player.games_won ?? 0)),
+    lastDailyCompletedKey: player.last_daily_completed_date ?? null,
+    lastDailyWinDateKey: player.last_daily_win_date ?? null,
+    lastDailyRewardClaimDateKey: player.last_daily_reward_date ?? null,
+    ownedThemes: themes,
+    activeTheme,
+    ownedAvatars: avatars,
+    activeAvatar,
+    streakFreezes: Math.max(0, Number(player.streak_freezes ?? 0)),
+    lastStreakFreezeDateKey: player.last_streak_freeze_date ?? null,
+    lastStreakNotificationDateKey: player.last_streak_notification_date ?? null,
+    claimedStreakMilestones,
+    claimedLevelRewards,
+    claimedRankRewards,
+    coinHistory: Array.isArray(options?.coinHistory) ? [...options.coinHistory] : [],
+    history: [...history],
+    guessDistribution: normalizeGuessDistribution(player.guess_distribution),
+    updatedAt: player.updated_at ?? new Date().toISOString(),
+  };
+}
+
+export function mapBootstrapPayload(
+  raw: RawBootstrapPayload,
+  dateKey: string
+): MappedBootstrapState {
+  const invRows = Array.isArray(raw.inventory) ? raw.inventory : [];
+  const ownedThemes: BoardThemeId[] = ['midnight'];
+  const ownedAvatars: AvatarId[] = ['headset', 'cyber'];
+
+  for (const item of invRows) {
+    if (!item.owned) continue;
+    if (item.item_type === 'theme' && isValidThemeId(item.item_id)) {
+      if (!ownedThemes.includes(item.item_id)) ownedThemes.push(item.item_id);
+    } else if (item.item_type === 'avatar' && isValidAvatarId(item.item_id)) {
+      if (!ownedAvatars.includes(item.item_id)) ownedAvatars.push(item.item_id);
+    }
+  }
+
+  const rawHistory = Array.isArray(raw.history) ? raw.history : [];
+  const history: PuzzleHistoryEntry[] = rawHistory.map((h) => ({
+    puzzleNumber: Number(h.puzzleNumber ?? 1),
+    dateKey: String(h.dateKey ?? ''),
+    // Strictly never store or reveal Daily answer words in history list
+    word: '',
+    guessesUsed: Number(h.guessesUsed ?? 0),
+    won: Boolean(h.won),
+    elapsedSeconds: Number(h.elapsedSeconds ?? 0),
+    mode: 'daily',
+    score: Number(h.score ?? 0),
+    hintsUsed: Number(h.hintsUsed ?? 0),
+    coinsEarned: Number(h.coinsEarned ?? 0),
+  }));
+
+  const coinHistory = Array.isArray(raw.coinTransactions) ? raw.coinTransactions : [];
+  const claimedAchievements = Array.isArray(raw.player.claimed_achievements)
+    ? (raw.player.claimed_achievements.filter((id): id is AchievementId => typeof id === 'string'))
+    : [];
+
+  const profile = mapRawPlayerToProfile(raw.player, ownedThemes, ownedAvatars, history, {
+    coinHistory,
+  });
+  const puzzleNumber = Number(raw.puzzleNumber ?? 1);
+
+  let dailySession: DailyRemoteSessionState;
+  if (raw.dailyResult) {
+    const solved = Boolean(raw.dailyResult.solved);
+    dailySession = {
+      puzzleNumber: Number(raw.dailyResult.puzzle_number ?? puzzleNumber),
+      dateKey: String(raw.dailyResult.puzzle_date ?? dateKey),
+      guesses: Array.isArray(raw.dailyResult.guesses) ? raw.dailyResult.guesses : [],
+      evaluations: normalizeEvaluationsMatrix(raw.dailyResult.evaluations),
+      hintedLetters: {},
+      hintsUsed: Number(raw.dailyResult.hints_used ?? 0),
+      elapsedSeconds: Number(raw.dailyResult.time_taken_seconds ?? 0),
+      won: solved,
+      // Strictly keep answer confidential if unsolved
+      solvedAnswerWord:
+        solved && typeof raw.solvedAnswerWord === 'string'
+          ? raw.solvedAnswerWord.trim().toUpperCase()
+          : '',
+      score: Number(raw.dailyResult.score ?? 0),
+      coinsEarned: Number(raw.dailyResult.coins_earned ?? 0),
+      xpEarned: Number(raw.dailyResult.xp_earned ?? 0),
+    };
+  } else if (raw.dailyAttempt) {
+    const hinted = normalizeHintedPositions(raw.dailyAttempt.hinted_positions);
+    dailySession = {
+      puzzleNumber,
+      dateKey: String(raw.dailyAttempt.puzzle_date ?? dateKey),
+      guesses: Array.isArray(raw.dailyAttempt.guesses) ? raw.dailyAttempt.guesses : [],
+      evaluations: normalizeEvaluationsMatrix(raw.dailyAttempt.evaluations),
+      hintedLetters: hinted,
+      hintsUsed: Math.max(
+        Number(raw.dailyAttempt.hints_used ?? 0),
+        Object.keys(hinted).length
+      ),
+      elapsedSeconds: Number(raw.dailyAttempt.elapsed_seconds ?? 0),
+      won: null,
+      solvedAnswerWord: '',
+      score: 0,
+      coinsEarned: 0,
+      xpEarned: 0,
+    };
+  } else {
+    dailySession = {
+      puzzleNumber,
+      dateKey,
+      guesses: [],
+      evaluations: [],
+      hintedLetters: {},
+      hintsUsed: 0,
+      elapsedSeconds: 0,
+      won: null,
+      solvedAnswerWord: '',
+      score: 0,
+      coinsEarned: 0,
+      xpEarned: 0,
+    };
+  }
+
+  return {
+    telegramId: String(raw.player.telegram_id),
+    displayName: raw.player.display_name || 'Player',
+    profile,
+    claimedAchievements,
+    puzzleNumber,
+    dailySession,
+  };
+}
+
+export async function extractReadableSupabaseError(
+  error: unknown,
+  fallback: string
+): Promise<Error> {
+  if (!error) return new Error(fallback);
+
+  const errObj = error as {
+    name?: string;
+    message?: string;
+    code?: string;
+    details?: string;
+    context?: unknown;
+  };
+
+  let rawMessage =
+    error instanceof Error
+      ? error.message
+      : typeof errObj.message === 'string'
+      ? errObj.message
+      : fallback;
+
+  // Unwrap Edge Function HTTP response body if present (FunctionsHttpError)
+  if (errObj.context && typeof (errObj.context as Response).clone === 'function') {
+    try {
+      const res = (errObj.context as Response).clone();
+      const bodyText = await res.text();
+      if (bodyText) {
+        try {
+          const parsed = JSON.parse(bodyText) as { error?: string; message?: string; msg?: string };
+          const serverMsg = parsed.error || parsed.message || parsed.msg;
+          if (serverMsg) {
+            rawMessage = `${serverMsg} (HTTP ${res.status})`;
+          }
+        } catch {
+          rawMessage = `${bodyText} (HTTP ${res.status})`;
+        }
+      }
+    } catch {
+      // Ignore body read failures
+    }
+  }
+
+  const lower = rawMessage.toLowerCase();
+  const code = typeof errObj.code === 'string' ? errObj.code : '';
+
+  if (
+    errObj.name === 'FunctionsFetchError' ||
+    lower.includes('failed to send a request to the edge function')
+  ) {
+    return new Error(
+      "Edge Function 'telegram-auth' is not deployed or unreachable."
+    );
+  }
+
+  if (
+    code === '42P01' ||
+    code === 'PGRST205' ||
+    (lower.includes('relation') && lower.includes('does not exist')) ||
+    lower.includes('could not find the table')
+  ) {
+    return new Error(
+      `Supabase tables not found (${rawMessage}). Run the SQL setup script in Supabase SQL Editor.`
+    );
+  }
+
+  if (
+    code === 'PGRST202' ||
+    lower.includes('could not find the function') ||
+    (lower.includes('function') && lower.includes('does not exist'))
+  ) {
+    return new Error(
+      `Supabase SQL function not found (${rawMessage}). Run the SQL setup script in Supabase SQL Editor.`
+    );
+  }
+
+  if (lower.includes('anonymous sign-ins are disabled')) {
+    return new Error(
+      'Anonymous sign-ins are disabled in Supabase Dashboard > Authentication > Providers (Allow anonymous sign-ins).'
+    );
+  }
+
+  return new Error(rawMessage || fallback);
+}
+
+export async function authenticateWithTelegram(options: {
+  initData: string | null;
+}): Promise<TelegramAuthResponse> {
+  const supabase = getSupabaseClient();
+  const { data, error } = await supabase.functions.invoke<{
+    session?: { access_token: string; refresh_token: string };
+    telegramId?: string;
+    displayName?: string;
+    error?: string;
+  }>('telegram-auth', {
+    body: {
+      initData: options.initData,
+    },
+  });
+
+  if (error) {
+    throw await extractReadableSupabaseError(error, 'Telegram verification failed');
+  }
+  if (!data || !data.session?.access_token || !data.session?.refresh_token) {
+    throw new Error(data?.error || 'Invalid authentication response from server');
+  }
+
+  const { error: sessionError } = await supabase.auth.setSession({
+    access_token: data.session.access_token,
+    refresh_token: data.session.refresh_token,
+  });
+
+  if (sessionError) {
+    throw await extractReadableSupabaseError(sessionError, 'Could not initialize player session');
+  }
+
+  return {
+    telegramId: String(data.telegramId ?? ''),
+    displayName: data.displayName || 'Player',
+  };
+}
+
+export async function fetchPlayerBootstrap(dateKey: string): Promise<MappedBootstrapState> {
+  const supabase = getSupabaseClient();
+  const { data, error } = await supabase.rpc('get_player_bootstrap', {
+    p_puzzle_date: dateKey,
+  });
+
+  if (error) {
+    throw await extractReadableSupabaseError(error, 'Could not load player profile');
+  }
+  if (!data) {
+    throw new Error('Empty player profile returned from server');
+  }
+
+  return mapBootstrapPayload(data as RawBootstrapPayload, dateKey);
+}
+
+export async function claimDailyRewardRemote(
+  dateKey: string,
+  options?: { doubled?: boolean; idempotencyKey?: string }
+): Promise<{
+  claimed: boolean;
+  coinsAwarded: number;
+  coins: number;
+  lastDailyRewardDate: string | null;
+}> {
+  const supabase = getSupabaseClient();
+  const { data, error } = await supabase.rpc('claim_daily_reward', {
+    p_puzzle_date: dateKey,
+    p_doubled: Boolean(options?.doubled),
+    p_idempotency_key: options?.idempotencyKey ?? null,
+  });
+  if (error) {
+    throw await extractReadableSupabaseError(error, 'Could not claim daily reward');
+  }
+  return data as {
+    claimed: boolean;
+    coinsAwarded: number;
+    coins: number;
+    lastDailyRewardDate: string | null;
+  };
+}
+
+export async function useDailyHintRemote(
+  dateKey: string,
+  elapsedSeconds: number
+): Promise<{
+  colIndex: number;
+  letter: string;
+  hintedPositions: Record<string, string>;
+  hintsUsed: number;
+  coins: number;
+}> {
+  const supabase = getSupabaseClient();
+  const { data, error } = await supabase.rpc('use_daily_hint', {
+    p_puzzle_date: dateKey,
+    p_elapsed_seconds: Math.max(0, Math.floor(elapsedSeconds)),
+  });
+  if (error) {
+    throw await extractReadableSupabaseError(error, 'Could not reveal daily hint');
+  }
+  return data as {
+    colIndex: number;
+    letter: string;
+    hintedPositions: Record<string, string>;
+    hintsUsed: number;
+    coins: number;
+  };
+}
+
+export interface SubmitDailyGuessResponse {
+  rowEvaluation: TileState[];
+  guesses: string[];
+  evaluations: TileState[][];
+  solved: boolean;
+  finished: boolean;
+  answerWord: string | null;
+  score?: number;
+  coinsEarned?: number;
+  xpEarned?: number;
+  levelUpCoinsAwarded?: number;
+  newlyReachedLevel?: number | null;
+  streakMilestoneBonus?: number;
+  streakMilestoneXpBonus?: number;
+  newlyCompletedRanks?: RankCompletionAward[];
+  rankCoinsAwarded?: number;
+  rankXpAwarded?: number;
+  player?: RawPlayerRow;
+}
+
+export async function submitDailyGuessRemote(
+  dateKey: string,
+  guess: string,
+  elapsedSeconds: number
+): Promise<SubmitDailyGuessResponse> {
+  const supabase = getSupabaseClient();
+  const { data, error } = await supabase.rpc('submit_daily_guess', {
+    p_puzzle_date: dateKey,
+    p_guess: guess.trim().toUpperCase(),
+    p_elapsed_seconds: Math.max(1, Math.min(86400, Math.floor(elapsedSeconds))),
+  });
+  if (error) {
+    throw await extractReadableSupabaseError(error, 'Could not submit daily guess');
+  }
+  const raw = data as {
+    rowEvaluation: unknown[];
+    guesses: string[];
+    evaluations: unknown;
+    solved: boolean;
+    finished: boolean;
+    answerWord: string | null;
+    score?: number;
+    coinsEarned?: number;
+    xpEarned?: number;
+    levelUpCoinsAwarded?: number;
+    newlyReachedLevel?: number | null;
+    streakMilestoneBonus?: number;
+    streakMilestoneXpBonus?: number;
+    newlyCompletedRanks?: RankCompletionAward[];
+    rankCoinsAwarded?: number;
+    rankXpAwarded?: number;
+    player?: RawPlayerRow;
+  };
+  return {
+    rowEvaluation: Array.isArray(raw.rowEvaluation)
+      ? raw.rowEvaluation.map((c) => normalizeTileState(c))
+      : [],
+    guesses: Array.isArray(raw.guesses) ? raw.guesses : [],
+    evaluations: normalizeEvaluationsMatrix(raw.evaluations),
+    solved: Boolean(raw.solved),
+    finished: Boolean(raw.finished),
+    answerWord:
+      raw.solved && typeof raw.answerWord === 'string'
+        ? raw.answerWord.trim().toUpperCase()
+        : null,
+    score: raw.score,
+    coinsEarned: raw.coinsEarned,
+    xpEarned: raw.xpEarned,
+    levelUpCoinsAwarded: raw.levelUpCoinsAwarded,
+    newlyReachedLevel: raw.newlyReachedLevel ?? null,
+    streakMilestoneBonus: raw.streakMilestoneBonus,
+    streakMilestoneXpBonus: raw.streakMilestoneXpBonus,
+    newlyCompletedRanks: Array.isArray(raw.newlyCompletedRanks) ? raw.newlyCompletedRanks : [],
+    rankCoinsAwarded: raw.rankCoinsAwarded,
+    rankXpAwarded: raw.rankXpAwarded,
+    player: raw.player,
+  };
+}
+
+export async function purchaseStoreItemRemote(
+  itemType: 'theme' | 'avatar' | 'streak_freeze',
+  itemId: string,
+  idempotencyKey?: string
+): Promise<{ success: boolean; player: RawPlayerRow }> {
+  const supabase = getSupabaseClient();
+  const { data, error } = await supabase.rpc('purchase_store_item', {
+    p_item_type: itemType,
+    p_item_id: itemId,
+    p_idempotency_key: idempotencyKey ?? null,
+  });
+  if (error) {
+    throw await extractReadableSupabaseError(error, 'Store purchase failed');
+  }
+  return data as { success: boolean; player: RawPlayerRow };
+}
+
+export async function creditCoinPackRemote(
+  packId: string,
+  idempotencyKey?: string
+): Promise<{ success: boolean; coinsAdded: number; player: RawPlayerRow }> {
+  const supabase = getSupabaseClient();
+  const { data, error } = await supabase.rpc('credit_coin_pack', {
+    p_pack_id: packId,
+    p_idempotency_key: idempotencyKey ?? null,
+  });
+  if (error) {
+    throw await extractReadableSupabaseError(error, 'Coin pack purchase failed');
+  }
+  return data as { success: boolean; coinsAdded: number; player: RawPlayerRow };
+}
+
+export async function claimProgressionRewardsRemote(params: {
+  achievementIds?: readonly AchievementId[];
+  levels?: readonly number[];
+  milestones?: readonly number[];
+}): Promise<{ coinsAwarded: number; player: RawPlayerRow }> {
+  const supabase = getSupabaseClient();
+  const { data, error } = await supabase.rpc('claim_progression_rewards', {
+    p_achievement_ids: params.achievementIds ?? [],
+    p_levels: params.levels ?? [],
+    p_milestones: params.milestones ?? [],
+  });
+  if (error) {
+    throw await extractReadableSupabaseError(error, 'Could not sync progression rewards');
+  }
+  return data as { coinsAwarded: number; player: RawPlayerRow };
+}
+
+export async function equipCosmeticRemote(
+  itemType: 'theme' | 'avatar',
+  itemId: string
+): Promise<{ success: boolean; player: RawPlayerRow }> {
+  const supabase = getSupabaseClient();
+  const { data, error } = await supabase.rpc('equip_cosmetic', {
+    p_item_type: itemType,
+    p_item_id: itemId,
+  });
+  if (error) {
+    throw await extractReadableSupabaseError(error, 'Could not equip item');
+  }
+  return data as { success: boolean; player: RawPlayerRow };
+}
+
+export interface RecordPracticeActionResponse {
+  coinsDelta: number;
+  xpDelta: number;
+  levelUpCoinsAwarded?: number;
+  newlyReachedLevel?: number | null;
+  newlyCompletedRanks?: RankCompletionAward[];
+  rankCoinsAwarded?: number;
+  rankXpAwarded?: number;
+  player: RawPlayerRow;
+}
+
+export async function recordPracticeActionRemote(
+  action: 'hint_coins' | 'practice_finish',
+  won = false,
+  idempotencyKey?: string,
+  guessesUsed = 4
+): Promise<RecordPracticeActionResponse> {
+  const supabase = getSupabaseClient();
+  const { data, error } = await supabase.rpc('record_practice_action', {
+    p_action: action,
+    p_won: won,
+    p_idempotency_key: idempotencyKey ?? null,
+    p_guesses_used: Math.max(1, Math.min(6, Math.floor(guessesUsed))),
+  });
+  if (error) {
+    throw await extractReadableSupabaseError(error, 'Could not save practice progress');
+  }
+  return data as RecordPracticeActionResponse;
+}

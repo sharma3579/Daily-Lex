@@ -1,0 +1,387 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --font-display: 'Outfit', system-ui, sans-serif;
+    --font-sans: 'Plus Jakarta Sans', system-ui, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  }
+
+  html, body {
+    font-family: var(--font-sans);
+    background-color: #9BDCEB;
+    color: #132238;
+    overscroll-behavior: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-mono-tabular {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes tile-pop {
+  0% {
+    transform: scale(0.88);
+  }
+  50% {
+    transform: scale(1.08);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes row-shake {
+  0%, 100% { transform: translateX(0); }
+  15%, 45%, 75% { transform: translateX(-6px); }
+  30%, 60%, 90% { transform: translateX(6px); }
+}
+
+@keyframes tile-reveal {
+  0% {
+    transform: rotateX(0deg);
+  }
+  45% {
+    transform: rotateX(90deg);
+  }
+  55% {
+    transform: rotateX(90deg);
+  }
+  100% {
+    transform: rotateX(0deg);
+  }
+}
+
+@keyframes tile-bounce {
+  0%, 100% { transform: translateY(0); }
+  40% { transform: translateY(-10px); }
+  70% { transform: translateY(3px); }
+}
+
+.animate-tile-pop {
+  animation: tile-pop 120ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.animate-row-shake {
+  animation: row-shake 360ms cubic-bezier(0.36, 0.07, 0.19, 0.97);
+}
+
+.animate-tile-reveal {
+  animation: tile-reveal 440ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+.animate-tile-bounce {
+  animation: tile-bounce 480ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-tile-pop,
+  .animate-row-shake,
+  .animate-tile-reveal,
+  .animate-tile-bounce {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* --- Scoped Dark Home Screen Visual System (isolated from Game Board) --- */
+.font-home-display {
+  font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+}
+
+.font-home-body {
+  font-family: 'Instrument Sans', 'Plus Jakarta Sans', system-ui, sans-serif;
+}
+
+.font-home-mono {
+  font-family: 'Source Code Pro', 'JetBrains Mono', ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.bg-lex-grid {
+  background-image:
+    linear-gradient(to right, rgba(163, 171, 196, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(163, 171, 196, 0.04) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+
+@keyframes tileFlipIn {
+  0% { transform: perspective(400px) rotateX(0deg) scale(0.96); }
+  45% { transform: perspective(400px) rotateX(90deg) scale(1.03); }
+  100% { transform: perspective(400px) rotateX(0deg) scale(1); }
+}
+
+.animate-tile-flip {
+  animation: tileFlipIn 460ms cubic-bezier(0.2, 0, 0, 1) both;
+}
+
+@keyframes cardSlideUp {
+  0% { opacity: 0; transform: translateY(6px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+
+.animate-card-in {
+  animation: cardSlideUp 240ms cubic-bezier(0.2, 0, 0, 1) both;
+}
+
+@keyframes flameFlicker {
+  0%, 100% {
+    transform: scale(1) rotate(-2deg);
+    filter: drop-shadow(0 0 6px rgba(245, 158, 11, 0.65));
+  }
+  50% {
+    transform: scale(1.14) rotate(2deg);
+    filter: drop-shadow(0 0 11px rgba(255, 185, 95, 0.9));
+  }
+}
+
+.animate-flame-hot {
+  animation: flameFlicker 2.2s ease-in-out infinite;
+}
+
+@keyframes coinShine {
+  0%, 72% { transform: translateX(-140%) skewX(-20deg); opacity: 0; }
+  82% { opacity: 0.85; }
+  100% { transform: translateX(160%) skewX(-20deg); opacity: 0; }
+}
+
+.coin-shine-sweep {
+  animation: coinShine 4.2s ease-in-out infinite;
+}
+
+.font-home-headline {
+  font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@keyframes crownGlow {
+  0%, 100% {
+    transform: translateY(0) scale(1);
+    filter: drop-shadow(0 0 6px rgba(255, 185, 95, 0.55));
+  }
+  50% {
+    transform: translateY(-2px) scale(1.08);
+    filter: drop-shadow(0 0 12px rgba(255, 185, 95, 0.95));
+  }
+}
+
+.animate-crown-glow {
+  animation: crownGlow 2.6s ease-in-out infinite;
+}
+
+@keyframes rowSlideIn {
+  0% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-row-in {
+  animation: rowSlideIn 260ms cubic-bezier(0.2, 0, 0, 1) both;
+}
+
+@keyframes ctaGlowBreath {
+  0%, 100% { opacity: 0.45; transform: scale(0.98); }
+  50% { opacity: 0.8; transform: scale(1.03); }
+}
+
+.animate-cta-glow {
+  animation: ctaGlowBreath 3.2s ease-in-out infinite;
+}
+
+@keyframes sheetSlideUp {
+  0% {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-sheet-up {
+  animation: sheetSlideUp 220ms cubic-bezier(0.2, 0, 0, 1) both;
+}
+
+@keyframes modalPopIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.92) translateY(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.animate-modal-in {
+  animation: modalPopIn 280ms cubic-bezier(0.2, 0, 0, 1) both;
+}
+
+@keyframes modalFadeOut {
+  0% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.95) translateY(4px);
+  }
+}
+
+.animate-modal-out {
+  animation: modalFadeOut 180ms ease-out forwards;
+}
+
+@keyframes backdropFadeOut {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.animate-backdrop-out {
+  animation: backdropFadeOut 180ms ease-out forwards;
+}
+
+@keyframes iconShineOnce {
+  0% {
+    transform: translateX(-160%) skewX(-20deg);
+    opacity: 0;
+  }
+  25% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translateX(220%) skewX(-20deg);
+    opacity: 0;
+  }
+}
+
+.animate-icon-shine-once {
+  animation: iconShineOnce 820ms cubic-bezier(0.2, 0, 0, 1) 140ms 1 both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-tile-flip,
+  .animate-card-in,
+  .animate-sheet-up,
+  .animate-modal-in,
+  .animate-modal-out,
+  .animate-backdrop-out,
+  .animate-icon-shine-once,
+  .animate-flame-hot,
+  .coin-shine-sweep,
+  .animate-crown-glow,
+  .animate-row-in,
+  .animate-cta-glow {
+    animation: none !important;
+  }
+}
+
+/* --- Stitch Animated Rank Badges --- */
+@keyframes badgeGlowPulse {
+  0%, 100% { opacity: 0.5; transform: scale(0.95); }
+  50% { opacity: 0.95; transform: scale(1.06); }
+}
+
+.badge-glow {
+  animation: badgeGlowPulse 3s ease-in-out infinite;
+}
+
+@keyframes badgeFlameFlicker {
+  0%, 100% { opacity: 0.55; transform: scale(0.96) rotate(-1deg); }
+  35% { opacity: 0.95; transform: scale(1.07) rotate(1.5deg); }
+  70% { opacity: 0.72; transform: scale(1.01) rotate(-0.5deg); }
+}
+
+.badge-flame {
+  animation: badgeFlameFlicker 1.7s ease-in-out infinite;
+}
+
+@keyframes badgeShineSweep {
+  0%, 64% { transform: translateX(-160%) skewX(-22deg); opacity: 0; }
+  78% { opacity: 0.5; }
+  100% { transform: translateX(190%) skewX(-22deg); opacity: 0; }
+}
+
+.badge-shine {
+  animation: badgeShineSweep 4s ease-in-out infinite;
+}
+
+@keyframes badgeSparkleFloat {
+  0%, 100% { opacity: 0.3; transform: translateY(0) scale(0.85); }
+  50% { opacity: 1; transform: translateY(-4px) scale(1.25); }
+}
+
+.badge-sparkle {
+  animation: badgeSparkleFloat 2.4s ease-in-out infinite;
+}
+
+.badge-sparkle-delay {
+  animation: badgeSparkleFloat 3s ease-in-out 1s infinite;
+}
+
+@keyframes badgeRaysSpin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+.badge-rays {
+  animation: badgeRaysSpin 16s linear infinite;
+}
+
+@keyframes badgeOrbitSpin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(-360deg); }
+}
+
+.badge-orbit {
+  animation: badgeOrbitSpin 10s linear infinite;
+}
+
+@keyframes badgeWingPulse {
+  0%, 100% { opacity: 0.65; }
+  50% { opacity: 1; }
+}
+
+.badge-wing-light {
+  animation: badgeWingPulse 2.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .badge-glow,
+  .badge-flame,
+  .badge-shine,
+  .badge-sparkle,
+  .badge-sparkle-delay,
+  .badge-rays,
+  .badge-orbit,
+  .badge-wing-light {
+    animation: none !important;
+  }
+}
+
+
