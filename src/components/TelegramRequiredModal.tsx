@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   getTelegramBotLaunchUrl,
   openTelegramOrExternalLink,
@@ -21,13 +21,33 @@ function SendIcon({ className = 'w-5 h-5' }: { className?: string }) {
   );
 }
 
+export interface TelegramRequiredModalProps {
+  failureReason?: string | null;
+}
+
+const TEMPORARY_REASON_DURATION_MS = 10000;
+
 /**
  * "Open in Telegram" (Telegram Required) Gate:
  * - Inline SVG icons exclusively
  * - Non-dismissible: no close button, outside taps do nothing
+ * - Displays a small temporary diagnostic message if the Telegram WebApp check fails
  */
-export function TelegramRequiredModal() {
+export function TelegramRequiredModal({ failureReason }: TelegramRequiredModalProps) {
   const botLaunchUrl = getTelegramBotLaunchUrl();
+  const [showReason, setShowReason] = useState(Boolean(failureReason));
+
+  useEffect(() => {
+    if (!failureReason) {
+      setShowReason(false);
+      return;
+    }
+    setShowReason(true);
+    const timer = window.setTimeout(() => {
+      setShowReason(false);
+    }, TEMPORARY_REASON_DURATION_MS);
+    return () => window.clearTimeout(timer);
+  }, [failureReason]);
 
   const handleOpenTelegram = () => {
     if (!botLaunchUrl) return;
@@ -100,6 +120,17 @@ export function TelegramRequiredModal() {
           <p className="font-home-body text-[12px] leading-[16px] text-[#A3ABC4]">
             Launch DailyLex from your Telegram bot menu.
           </p>
+        )}
+
+        {showReason && failureReason && (
+          <div
+            role="status"
+            aria-live="polite"
+            data-testid="telegram-check-reason"
+            className="w-full px-3 py-2 rounded-[12px] bg-[#131B2E]/90 border border-[#FFB95F]/30 text-[#FFB95F] font-home-body text-[12px] leading-[16px] text-pretty"
+          >
+            {failureReason}
+          </div>
         )}
       </section>
     </main>

@@ -56,7 +56,7 @@ import {
   removePendingSyncOperation,
 } from '../services/storage/pendingSyncQueue';
 import { STORAGE_SCHEMA_VERSION, UserStatsRecord } from '../services/storage/types';
-import { getTelegramInitData } from '../services/telegram/telegramApp';
+import { ensureTelegramWebAppReady } from '../services/telegram/telegramApp';
 import { isSupabaseConfigured } from '../services/supabase/client';
 import {
   DailyRemoteSessionState,
@@ -632,7 +632,8 @@ export function useDailyLexState() {
         return;
       }
 
-      const initData = getTelegramInitData();
+      const telegramCheck = await ensureTelegramWebAppReady();
+      const initData = telegramCheck.initData;
       if (!initData) {
         playerIdRef.current = null;
         setPlayerIdentity(null);
@@ -644,7 +645,8 @@ export function useDailyLexState() {
         setRankUpNotification(null);
         setAuthStatus('auth_required');
         setAuthError(
-          'Please open DailyLex inside Telegram so your coins, streak, and leaderboard scores stay synced.'
+          telegramCheck.failureReason ??
+            'Telegram WebApp initData is missing. Open DailyLex inside Telegram.'
         );
         return;
       }

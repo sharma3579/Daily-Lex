@@ -1,12 +1,11 @@
-import WebApp from '@twa-dev/sdk';
+import {
+  TelegramDetectionResult,
+  TelegramUserInfo,
+  TelegramWebAppLike,
+  detectTelegramEnvironment,
+} from './telegramDetection';
 
-export interface TelegramUserInfo {
-  id: number;
-  firstName: string;
-  lastName?: string;
-  username?: string;
-  photoUrl?: string;
-}
+export type { TelegramUserInfo, TelegramDetectionResult };
 
 export interface TelegramInitConfig {
   isTelegram: boolean;
@@ -16,16 +15,136 @@ export interface TelegramInitConfig {
   colorScheme: 'dark' | 'light';
 }
 
+const TELEGRAM_WEBAPP_SCRIPT_URL = 'https://telegram.org/js/telegram-web-app.js';
+const TELEGRAM_WEBAPP_SCRIPT_ID = 'telegram-web-app-script';
 const TOP_CHROME_HEX = '#95DBE9';
 const BOTTOM_DOCK_HEX = '#141D2B';
 
+let scriptLoadFailed = false;
+let viewportListenerBound = false;
+
+function getWindowTelegramWebApp(): TelegramWebAppLike | null {
+  if (typeof window === 'undefined') return null;
+  const win = window as unknown as { Telegram?: { WebApp?: TelegramWebAppLike } };
+  return win.Telegram?.WebApp ?? null;
+}
+
+function readStoredInitParams(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    return window.sessionStorage?.getItem('__telegram__initParams') ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function findTelegramScriptElement(): HTMLScriptElement | null {
+  if (typeof document === 'undefined') return null;
+  const byId = document.getElementById(TELEGRAM_WEBAPP_SCRIPT_ID);
+  if (byId instanceof HTMLScriptElement) return byId;
+  const bySrc = document.querySelector(`script[src*="telegram-web-app.js"]`);
+  return bySrc instanceof HTMLScriptElement ? bySrc : null;
+}
+
+export function diagnoseTelegramWebApp(): TelegramDetectionResult {
+  const webApp = getWindowTelegramWebApp();
+  const scriptEl = findTelegramScriptElement();
+  return detectTelegramEnvironment({
+    webApp,
+    locationHash: typeof window !== 'undefined' ? window.location.hash : '',
+    locationSearch: typeof window !== 'undefined' ? window.location.search : '',
+    storedInitParamsRaw: readStoredInitParams(),
+    scriptTagPresent: Boolean(scriptEl),
+    scriptLoadFailed,
+  });
+}
+
+function waitForScriptElement(scriptEl: HTMLScriptElement, timeoutMs: number): Promise<void> {
+  return new Promise((resolve) => {
+    if (getWindowTelegramWebApp() || scriptLoadFailed) {
+      resolve();
+      return;
+    }
+
+    let settled = false;
+    let timerId: number | null = null;
+
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      scriptEl.removeEventListener('load', onLoad);
+      scriptEl.removeEventListener('error', onError);
+      if (timerId !== null) window.clearTimeout(timerId);
+      resolve();
+    };
+
+    const onLoad = () => finish();
+    const onError = () => {
+      scriptLoadFailed = true;
+      finish();
+    };
+
+    scriptEl.addEventListener('load', onLoad, { once: true });
+    scriptEl.addEventListener('error', onError, { once: true });
+    timerId = window.setTimeout(finish, timeoutMs);
+  });
+}
+
+function delayMs(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    window.setTimeout(resolve, ms);
+  });
+}
+
+/**
+ * Ensures the official Telegram WebApp script has finished loading without being
+ * clobbered by a secondary bundled SDK, and waits briefly for async initData injection.
+ */
+export async function ensureTelegramWebAppReady(options?: {
+  scriptTimeoutMs?: number;
+  initDataPollMs?: number;
+}): Promise<TelegramDetectionResult> {
+  if (typeof window === 'undefined' || typeof document === 'undefined') {
+    return diagnoseTelegramWebApp();
+  }
+
+  const scriptTimeoutMs = options?.scriptTimeoutMs ?? 1800;
+  const initDataPollMs = options?.initDataPollMs ?? 250;
+
+  let scriptEl = findTelegramScriptElement();
+
+  if (!getWindowTelegramWebApp()) {
+    if (!scriptEl) {
+      scriptLoadFailed = false;
+      scriptEl = document.createElement('script');
+      scriptEl.id = TELEGRAM_WEBAPP_SCRIPT_ID;
+      scriptEl.src = TELEGRAM_WEBAPP_SCRIPT_URL;
+      scriptEl.async = true;
+      document.head.appendChild(scriptEl);
+    }
+    await waitForScriptElement(scriptEl, scriptTimeoutMs);
+  }
+
+  if (getWindowTelegramWebApp()) {
+    scriptLoadFailed = false;
+    initTelegramMiniApp();
+  }
+
+  let diag = diagnoseTelegramWebApp();
+  if (!diag.canAuthenticate && diag.hasWebAppObject && initDataPollMs > 0) {
+    const deadline = Date.now() + initDataPollMs;
+    while (!diag.canAuthenticate && Date.now() < deadline) {
+      await delayMs(50);
+      diag = diagnoseTelegramWebApp();
+    }
+  }
+
+  return diag;
+}
+
 export function isTelegramEnvironment(): boolean {
   try {
-    return (
-      typeof window !== 'undefined' &&
-      Boolean(WebApp.initData && WebApp.initData.length > 0) &&
-      WebApp.platform !== 'unknown'
-    );
+    return diagnoseTelegramWebApp().isTelegram;
   } catch {
     return false;
   }
@@ -33,8 +152,7 @@ export function isTelegramEnvironment(): boolean {
 
 export function getTelegramInitData(): string | null {
   try {
-    const raw = WebApp.initData;
-    return typeof raw === 'string' && raw.trim().length > 0 ? raw.trim() : null;
+    return diagnoseTelegramWebApp().initData;
   } catch {
     return null;
   }
@@ -42,14 +160,7 @@ export function getTelegramInitData(): string | null {
 
 export function parseStartParam(): string | null {
   try {
-    if (WebApp.initDataUnsafe?.start_param) {
-      return WebApp.initDataUnsafe.start_param;
-    }
-    if (typeof window !== 'undefined') {
-      const params = new URLSearchParams(window.location.search);
-      return params.get('tgWebAppStartParam') ?? params.get('startapp');
-    }
-    return null;
+    return diagnoseTelegramWebApp().startParam;
   } catch {
     return null;
   }
@@ -57,15 +168,7 @@ export function parseStartParam(): string | null {
 
 export function getTelegramUser(): TelegramUserInfo | null {
   try {
-    const rawUser = WebApp.initDataUnsafe?.user;
-    if (!rawUser) return null;
-    return {
-      id: rawUser.id,
-      firstName: rawUser.first_name,
-      lastName: rawUser.last_name,
-      username: rawUser.username,
-      photoUrl: rawUser.photo_url,
-    };
+    return diagnoseTelegramWebApp().user;
   } catch {
     return null;
   }
@@ -74,11 +177,13 @@ export function getTelegramUser(): TelegramUserInfo | null {
 function syncViewportCssVars(): void {
   if (typeof document === 'undefined') return;
   try {
-    const stableHeight = WebApp.viewportStableHeight;
+    const webApp = getWindowTelegramWebApp();
+    if (!webApp) return;
+    const stableHeight = webApp.viewportStableHeight;
     if (typeof stableHeight === 'number' && stableHeight > 0) {
       document.documentElement.style.setProperty('--tg-viewport-stable-height', `${stableHeight}px`);
     }
-    const currentHeight = WebApp.viewportHeight;
+    const currentHeight = webApp.viewportHeight;
     if (typeof currentHeight === 'number' && currentHeight > 0) {
       document.documentElement.style.setProperty('--tg-viewport-height', `${currentHeight}px`);
     }
@@ -88,64 +193,59 @@ function syncViewportCssVars(): void {
 }
 
 /**
- * Initializes the Telegram Mini App SDK with optimal theme and viewport parameters
- * for seamless loading inside Telegram WebView while remaining safe in standard browsers.
+ * Initializes the official window.Telegram.WebApp instance loaded by telegram-web-app.js
+ * with optimal theme and viewport parameters while remaining safe in standard browsers.
  */
 export function initTelegramMiniApp(): TelegramInitConfig {
-  const isTelegram = isTelegramEnvironment();
-  let platform = 'web';
+  const diag = diagnoseTelegramWebApp();
+  const webApp = getWindowTelegramWebApp();
 
   try {
-    platform = WebApp.platform || 'web';
+    if (webApp) {
+      webApp.ready?.();
+      webApp.expand?.();
 
-    // Signal Telegram immediately that the UI is ready to display
-    WebApp.ready();
+      try {
+        webApp.setHeaderColor?.(TOP_CHROME_HEX);
+      } catch {
+        // Older Telegram clients may not support custom hex header colors
+      }
+      try {
+        webApp.setBackgroundColor?.(TOP_CHROME_HEX);
+      } catch {
+        // Ignore if unsupported
+      }
 
-    // Expand Mini App sheet to full available vertical height
-    WebApp.expand();
+      webApp.disableVerticalSwipes?.();
+      webApp.setBottomBarColor?.(BOTTOM_DOCK_HEX);
 
-    // Match Telegram top header & background chrome to DailyLex aqua-mint backdrop & navy keyboard dock
-    try {
-      WebApp.setHeaderColor(TOP_CHROME_HEX);
-    } catch {
-      // Older Telegram clients may not support custom hex header colors
+      syncViewportCssVars();
+      if (!viewportListenerBound) {
+        webApp.onEvent?.('viewportChanged', syncViewportCssVars);
+        viewportListenerBound = true;
+      }
     }
-    try {
-      WebApp.setBackgroundColor(TOP_CHROME_HEX);
-    } catch {
-      // Ignore if unsupported
-    }
-
-    // Prevent accidental pull-to-close gestures during puzzle play
-    const webAppAny = WebApp as unknown as {
-      disableVerticalSwipes?: () => void;
-      setBottomBarColor?: (color: string) => void;
-    };
-    webAppAny.disableVerticalSwipes?.();
-    webAppAny.setBottomBarColor?.(BOTTOM_DOCK_HEX);
-
-    syncViewportCssVars();
-    WebApp.onEvent('viewportChanged', syncViewportCssVars);
   } catch {
     // Safe no-op when running outside Telegram WebView
   }
 
   return {
-    isTelegram,
-    platform,
-    startParam: parseStartParam(),
-    user: getTelegramUser(),
+    isTelegram: diag.isTelegram,
+    platform: diag.platform,
+    startParam: diag.startParam,
+    user: diag.user,
     colorScheme: 'dark',
   };
 }
 
 export function setTelegramClosingConfirmation(enabled: boolean): void {
   try {
-    if (!isTelegramEnvironment()) return;
+    const webApp = getWindowTelegramWebApp();
+    if (!webApp || !isTelegramEnvironment()) return;
     if (enabled) {
-      WebApp.enableClosingConfirmation();
+      webApp.enableClosingConfirmation?.();
     } else {
-      WebApp.disableClosingConfirmation();
+      webApp.disableClosingConfirmation?.();
     }
   } catch {
     // Safe no-op outside Telegram
@@ -154,16 +254,17 @@ export function setTelegramClosingConfirmation(enabled: boolean): void {
 
 export function bindTelegramBackButton(visible: boolean, onBack: () => void): () => void {
   try {
-    if (!isTelegramEnvironment()) return () => {};
+    const webApp = getWindowTelegramWebApp();
+    if (!webApp?.BackButton || !isTelegramEnvironment()) return () => {};
     if (visible) {
-      WebApp.BackButton.show();
-      WebApp.BackButton.onClick(onBack);
+      webApp.BackButton.show?.();
+      webApp.BackButton.onClick?.(onBack);
     } else {
-      WebApp.BackButton.hide();
+      webApp.BackButton.hide?.();
     }
     return () => {
       try {
-        WebApp.BackButton.offClick(onBack);
+        webApp.BackButton?.offClick?.(onBack);
       } catch {
         // Ignore cleanup errors
       }
@@ -196,12 +297,13 @@ function triggerAnchorNavigation(url: string): void {
 
 export function openTelegramOrExternalLink(url: string): void {
   try {
-    if (isTelegramEnvironment() && url.startsWith('https://t.me/')) {
-      WebApp.openTelegramLink(url);
+    const webApp = getWindowTelegramWebApp();
+    if (webApp && isTelegramEnvironment() && url.startsWith('https://t.me/') && webApp.openTelegramLink) {
+      webApp.openTelegramLink(url);
       return;
     }
-    if (isTelegramEnvironment()) {
-      WebApp.openLink(url);
+    if (webApp && isTelegramEnvironment() && webApp.openLink) {
+      webApp.openLink(url);
       return;
     }
     triggerAnchorNavigation(url);
@@ -214,8 +316,9 @@ export const telegramHaptics = {
   tap() {
     if (!vibrationEnabled) return;
     try {
-      if (isTelegramEnvironment()) {
-        WebApp.HapticFeedback.impactOccurred('light');
+      const webApp = getWindowTelegramWebApp();
+      if (webApp?.HapticFeedback?.impactOccurred && isTelegramEnvironment()) {
+        webApp.HapticFeedback.impactOccurred('light');
       } else if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
         navigator.vibrate(8);
       }
@@ -226,8 +329,9 @@ export const telegramHaptics = {
   hint() {
     if (!vibrationEnabled) return;
     try {
-      if (isTelegramEnvironment()) {
-        WebApp.HapticFeedback.impactOccurred('medium');
+      const webApp = getWindowTelegramWebApp();
+      if (webApp?.HapticFeedback?.impactOccurred && isTelegramEnvironment()) {
+        webApp.HapticFeedback.impactOccurred('medium');
       } else if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
         navigator.vibrate(14);
       }
@@ -238,8 +342,9 @@ export const telegramHaptics = {
   error() {
     if (!vibrationEnabled) return;
     try {
-      if (isTelegramEnvironment()) {
-        WebApp.HapticFeedback.notificationOccurred('error');
+      const webApp = getWindowTelegramWebApp();
+      if (webApp?.HapticFeedback?.notificationOccurred && isTelegramEnvironment()) {
+        webApp.HapticFeedback.notificationOccurred('error');
       } else if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
         navigator.vibrate([20, 30, 20]);
       }
@@ -250,8 +355,9 @@ export const telegramHaptics = {
   success() {
     if (!vibrationEnabled) return;
     try {
-      if (isTelegramEnvironment()) {
-        WebApp.HapticFeedback.notificationOccurred('success');
+      const webApp = getWindowTelegramWebApp();
+      if (webApp?.HapticFeedback?.notificationOccurred && isTelegramEnvironment()) {
+        webApp.HapticFeedback.notificationOccurred('success');
       } else if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
         navigator.vibrate([12, 20, 18]);
       }
@@ -262,8 +368,9 @@ export const telegramHaptics = {
   warning() {
     if (!vibrationEnabled) return;
     try {
-      if (isTelegramEnvironment()) {
-        WebApp.HapticFeedback.notificationOccurred('warning');
+      const webApp = getWindowTelegramWebApp();
+      if (webApp?.HapticFeedback?.notificationOccurred && isTelegramEnvironment()) {
+        webApp.HapticFeedback.notificationOccurred('warning');
       } else if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
         navigator.vibrate(18);
       }
@@ -340,9 +447,10 @@ export async function shareScorecardViaTelegram(options: {
   }
 
   const tgUrl = buildTelegramShareUrl(shareText, launchUrl);
-  if (isTelegramEnvironment()) {
+  const webApp = getWindowTelegramWebApp();
+  if (webApp?.openTelegramLink && isTelegramEnvironment()) {
     try {
-      WebApp.openTelegramLink(tgUrl);
+      webApp.openTelegramLink(tgUrl);
       return 'telegram-link';
     } catch {
       // Fallback below

@@ -14,7 +14,7 @@ export function AuthGateScreen({
   onRetry,
 }: AuthGateScreenProps) {
   if (status === 'auth_required') {
-    return <TelegramRequiredModal />;
+    return <TelegramRequiredModal failureReason={errorMessage} />;
   }
 
   return (
