@@ -11,7 +11,7 @@ import { CoinIcon } from './CoinIcon';
 
 interface GameHeaderProps {
   mode: GameMode;
-  puzzleNumber: number;
+  puzzleNumber: number | null;
   guessesCount: number;
   elapsedSeconds: number;
   profile: PlayerProfile;
@@ -76,7 +76,9 @@ export function GameHeader({
             className={`font-home-mono text-[11px] sm:text-[12px] leading-[15px] font-semibold tabular-nums whitespace-nowrap ${theme.headerSubtleTextClass}`}
           >
             {mode === 'daily'
-              ? `Puzzle #${puzzleNumber} · ${attemptsDisplay}`
+              ? puzzleNumber !== null
+                ? `Puzzle #${puzzleNumber} · ${attemptsDisplay}`
+                : `Daily · ${attemptsDisplay}`
               : `Practice · ${attemptsDisplay}`}
           </span>
           <span

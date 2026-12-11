@@ -105,3 +105,31 @@ test('buildScorecardSpec and buildSpoilerFreeShareText use custom tilePalette co
   assert.ok(text.includes('🟦🟦🟦🟦🟦'));
   assert.ok(text.includes('🟪'));
 });
+
+test('buildScorecardSpec and buildSpoilerFreeShareText do not fabricate #1 when puzzleNumber is null', () => {
+  const spec = buildScorecardSpec({
+    mode: 'daily',
+    puzzleNumber: null,
+    guesses: ['EARTH'],
+    targetWord: 'EARTH',
+    won: true,
+    elapsedSeconds: 30,
+    streak: 1,
+    xp: 40,
+    score: 900,
+  });
+  assert.equal(spec.subtitle, 'Daily Puzzle');
+
+  const text = buildSpoilerFreeShareText({
+    mode: 'daily',
+    puzzleNumber: null,
+    guesses: ['EARTH'],
+    targetWord: 'EARTH',
+    won: true,
+    elapsedSeconds: 30,
+    streak: 1,
+    xp: 40,
+    score: 900,
+  });
+  assert.ok(text.startsWith('DailyLex · 1/6'));
+});

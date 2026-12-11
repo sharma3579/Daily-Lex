@@ -140,17 +140,17 @@ export default function App() {
     purchaseCoinPack,
   } = useDailyLexState();
 
-  const activePuzzleNumber = useMemo(() => {
+  const activePuzzleNumber = useMemo<number | null>(() => {
     if (
       dailySession &&
       dailySession.dateKey === dailyInfo.dateKey &&
-      Number.isFinite(dailySession.puzzleNumber) &&
+      Number.isInteger(dailySession.puzzleNumber) &&
       dailySession.puzzleNumber > 0
     ) {
       return dailySession.puzzleNumber;
     }
-    return dailyInfo.puzzleNumber;
-  }, [dailySession, dailyInfo.dateKey, dailyInfo.puzzleNumber]);
+    return null;
+  }, [dailySession, dailyInfo.dateKey]);
 
   const [gameStatus, setGameStatus] = useState<GameStatus>('title');
   const [mode, setMode] = useState<GameMode>(() =>
@@ -405,7 +405,7 @@ export default function App() {
   ]);
 
   const refreshLeaderboard = useCallback(async () => {
-    if (authStatus !== 'authenticated') return;
+    if (authStatus !== 'authenticated' || activePuzzleNumber === null) return;
     try {
       const entries = await getTodayLeaderboard(dailyInfo.dateKey, activePuzzleNumber);
       setLeaderboardEntries(entries);
@@ -415,12 +415,12 @@ export default function App() {
   }, [authStatus, dailyInfo.dateKey, activePuzzleNumber]);
 
   useEffect(() => {
-    if (authStatus === 'authenticated') {
+    if (authStatus === 'authenticated' && activePuzzleNumber !== null) {
       void refreshLeaderboard();
-    } else {
+    } else if (authStatus !== 'authenticated') {
       setLeaderboardEntries([]);
     }
-  }, [authStatus, refreshLeaderboard, gameStatus]);
+  }, [authStatus, activePuzzleNumber, refreshLeaderboard, gameStatus]);
 
   const handleEquipAvatar = useCallback(
     (avatarId: AvatarId): boolean => {
@@ -537,14 +537,19 @@ export default function App() {
 
   // Mirror game state to document.body.dataset.state & sync Telegram Mini App controls
   useEffect(() => {
-    document.body.dataset.state = authStatus === 'authenticated' ? gameStatus : authStatus;
+    const ready = authStatus === 'authenticated' && Boolean(dailySession);
+    document.body.dataset.state = ready
+      ? gameStatus
+      : authStatus === 'authenticated'
+      ? 'loading'
+      : authStatus;
     setTelegramClosingConfirmation(
-      authStatus === 'authenticated' &&
+      ready &&
         gameStatus === 'playing' &&
         guesses.length > 0 &&
         roundWon === null
     );
-  }, [authStatus, gameStatus, guesses.length, roundWon]);
+  }, [authStatus, dailySession, gameStatus, guesses.length, roundWon]);
 
   // Shared streak check when app opens or day changes
   useEffect(() => {
@@ -585,7 +590,15 @@ export default function App() {
       if (nextInfo.dateKey !== dailyInfo.dateKey) {
         setDailyInfo(nextInfo);
         if (authStatus === 'authenticated') {
-          void refreshForDate(nextInfo.dateKey);
+          void refreshForDate(nextInfo.dateKey).then((refreshed) => {
+            if (mode === 'daily') {
+              showToast(
+                refreshed?.puzzleNumber
+                  ? `Daily Puzzle #${refreshed.puzzleNumber} is live!`
+                  : "Today's Daily Puzzle is live!"
+              );
+            }
+          });
         }
         if (mode === 'daily') {
           setTargetWord('');
@@ -608,7 +621,6 @@ export default function App() {
           } else if (gameStatus === 'gameover') {
             setGameStatus('playing');
           }
-          showToast(`Daily Puzzle #${nextInfo.puzzleNumber} is live!`);
         }
       }
     }, 1000);
@@ -1619,6 +1631,7 @@ export default function App() {
     }
     if (
       mode === 'daily' &&
+      activePuzzleNumber !== null &&
       gameStatus !== 'title' &&
       gameStatus !== 'store' &&
       gameStatus !== 'settings'
@@ -1687,11 +1700,12 @@ export default function App() {
   const isBoardLocked = gameStatus !== 'playing' || roundWon !== null || isSaving;
   const hintButtonDisabled = isBoardLocked || hintsLeft === 0;
 
-  // Block any player UI rendering until Telegram + Supabase authentication completes
-  if (authStatus !== 'authenticated') {
+  // Block any player UI rendering until Telegram + Supabase authentication and server puzzle bootstrap complete
+  if (authStatus !== 'authenticated' || !dailySession) {
+    const gateStatus = authStatus === 'authenticated' ? 'loading' : authStatus;
     return (
       <AuthGateScreen
-        status={authStatus}
+        status={gateStatus}
         errorMessage={authError}
         onRetry={() => void authenticateAndLoad({ dateKey: dailyInfo.dateKey })}
       />

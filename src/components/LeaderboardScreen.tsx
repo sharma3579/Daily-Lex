@@ -17,7 +17,7 @@ import { PlayerAvatar } from './PlayerAvatar';
 import { RankBadge } from './RankBadge';
 
 interface LeaderboardScreenProps {
-  puzzleNumber: number;
+  puzzleNumber: number | null;
   countdownText: string;
   entries: readonly RankedLeaderboardEntry[];
   currentUserEntry?: RankedLeaderboardEntry | null;
@@ -82,7 +82,9 @@ export function LeaderboardScreen({
                 </button>
               </div>
               <p className="font-home-body text-[12px] text-[#A3ABC4]">
-                Today&apos;s Daily Challenge · Puzzle #{puzzleNumber}
+                {puzzleNumber !== null
+                  ? `Today's Daily Challenge · Puzzle #${puzzleNumber}`
+                  : "Today's Daily Challenge"}
               </p>
             </div>
 

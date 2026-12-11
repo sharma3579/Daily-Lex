@@ -164,3 +164,31 @@ test('LocalStorageRepository persists and migrates Store items, active theme, ac
   assert.deepEqual(migrated.ownedAvatars, ['headset', 'cyber']);
   assert.equal(migrated.activeAvatar, 'headset');
 });
+
+test('LocalStorageRepository rejects daily sessions and history entries missing a valid positive puzzleNumber', () => {
+  const storage = createMemoryStorage();
+  storage.setItem(
+    STORAGE_KEYS.DAILY_SESSION,
+    JSON.stringify({
+      dateKey: '2026-12-11',
+      mode: 'daily',
+      guesses: ['PLANT'],
+    })
+  );
+  storage.setItem(
+    STORAGE_KEYS.PROFILE,
+    JSON.stringify({
+      coins: 150,
+      history: [
+        { dateKey: '2026-12-11', word: 'PLANT', guessesUsed: 3, won: true },
+        { puzzleNumber: 7, dateKey: '2026-12-12', word: 'CLOUD', guessesUsed: 4, won: true },
+      ],
+    })
+  );
+
+  const repo = new LocalStorageRepository(storage);
+  assert.equal(repo.loadDailySessionSync('2026-12-11'), null);
+  const profile = repo.loadProfileSync();
+  assert.equal(profile.history.length, 1);
+  assert.equal(profile.history[0].puzzleNumber, 7);
+});

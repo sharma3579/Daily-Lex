@@ -75,9 +75,17 @@ function normalizeDistribution(raw: unknown): GuessDistribution {
 function normalizeHistoryEntry(raw: unknown): PuzzleHistoryEntry | null {
   if (!raw || typeof raw !== 'object') return null;
   const entry = raw as Partial<PuzzleHistoryEntry>;
-  if (typeof entry.word !== 'string' || typeof entry.dateKey !== 'string') return null;
+  if (
+    typeof entry.word !== 'string' ||
+    typeof entry.dateKey !== 'string' ||
+    typeof entry.puzzleNumber !== 'number' ||
+    !Number.isInteger(entry.puzzleNumber) ||
+    entry.puzzleNumber <= 0
+  ) {
+    return null;
+  }
   return {
-    puzzleNumber: typeof entry.puzzleNumber === 'number' ? entry.puzzleNumber : 1,
+    puzzleNumber: entry.puzzleNumber,
     dateKey: entry.dateKey,
     word: entry.word.toUpperCase(),
     guessesUsed: typeof entry.guessesUsed === 'number' ? entry.guessesUsed : 0,
@@ -333,10 +341,20 @@ function normalizeSession(raw: unknown): PersistedPuzzleSession | null {
       ? Math.max(hintsUsedFromMap, Math.floor(parsed.hintsUsed))
       : hintsUsedFromMap;
 
+  const normalizedMode = parsed.mode === 'practice' ? 'practice' : 'daily';
+  const hasValidDailyPuzzleNumber =
+    typeof parsed.puzzleNumber === 'number' &&
+    Number.isInteger(parsed.puzzleNumber) &&
+    parsed.puzzleNumber > 0;
+  if (normalizedMode === 'daily' && !hasValidDailyPuzzleNumber) {
+    return null;
+  }
+  const puzzleNumber = hasValidDailyPuzzleNumber ? (parsed.puzzleNumber as number) : 0;
+
   return {
     schemaVersion: STORAGE_SCHEMA_VERSION,
-    mode: parsed.mode === 'practice' ? 'practice' : 'daily',
-    puzzleNumber: typeof parsed.puzzleNumber === 'number' ? parsed.puzzleNumber : 1,
+    mode: normalizedMode,
+    puzzleNumber,
     dateKey: parsed.dateKey,
     targetWord: typeof parsed.targetWord === 'string' ? parsed.targetWord.toUpperCase() : '',
     guesses: parsed.guesses

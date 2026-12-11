@@ -187,3 +187,61 @@ test('extractReadableSupabaseError surfaces clear messages for missing Edge Func
   );
   assert.ok(anonErr.message.includes('Anonymous sign-ins are disabled'));
 });
+
+test('mapBootstrapPayload strictly rejects missing or invalid server puzzleNumber instead of falling back to 1', () => {
+  assert.throws(
+    () =>
+      mapBootstrapPayload(
+        createBasePayload({
+          puzzleNumber: 0,
+        }),
+        '2026-12-11'
+      ),
+    /valid daily puzzle number/i
+  );
+
+  assert.throws(
+    () =>
+      mapBootstrapPayload(
+        createBasePayload({
+          puzzleNumber: Number.NaN,
+        }),
+        '2026-12-11'
+      ),
+    /valid daily puzzle number/i
+  );
+
+  const withHistory = mapBootstrapPayload(
+    createBasePayload({
+      puzzleNumber: 1,
+      history: [
+        {
+          puzzleNumber: 1,
+          dateKey: '2026-12-11',
+          guessesUsed: 3,
+          won: true,
+          elapsedSeconds: 42,
+          score: 720,
+          hintsUsed: 0,
+          coinsEarned: 55,
+        },
+        {
+          puzzleNumber: 0,
+          dateKey: '2026-12-10',
+          guessesUsed: 4,
+          won: true,
+          elapsedSeconds: 50,
+          score: 600,
+          hintsUsed: 0,
+          coinsEarned: 45,
+        },
+      ],
+    }),
+    '2026-12-11'
+  );
+
+  assert.equal(withHistory.puzzleNumber, 1);
+  assert.equal(withHistory.dailySession.puzzleNumber, 1);
+  assert.equal(withHistory.profile.history.length, 1);
+  assert.equal(withHistory.profile.history[0].puzzleNumber, 1);
+});

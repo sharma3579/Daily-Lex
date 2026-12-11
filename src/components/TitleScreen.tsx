@@ -35,7 +35,7 @@ import { RankBadge } from './RankBadge';
 
 interface TitleScreenProps {
   profile: PlayerProfile;
-  puzzleNumber: number;
+  puzzleNumber: number | null;
   dateKey?: string;
   formattedDate: string;
   secondsUntilMidnight: number;
@@ -443,7 +443,8 @@ export function TitleScreen({
               </h1>
             </div>
             <p className="font-home-mono text-[12px] leading-[16px] font-semibold text-[#A3ABC4] tabular-nums">
-              Puzzle #{puzzleNumber} · {formattedDate}
+              {puzzleNumber !== null ? `Puzzle #${puzzleNumber} · ` : ''}
+              {formattedDate}
             </p>
           </section>
 

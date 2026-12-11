@@ -267,14 +267,12 @@ export function isValidGuessWord(word: string, targetWord?: string): boolean {
 }
 
 const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
-const DAILY_LAUNCH_EPOCH_UTC = Date.UTC(2026, 11, 11); // Dec 11, 2026 (IST) = Puzzle #1
 
 function getIstCalendarParts(date: Date = new Date()): {
   year: number;
   monthIndex: number;
   day: number;
   dateKey: string;
-  utcDayStartMs: number;
   shiftedMs: number;
 } {
   const shiftedMs = date.getTime() + IST_OFFSET_MS;
@@ -289,7 +287,6 @@ function getIstCalendarParts(date: Date = new Date()): {
     monthIndex,
     day,
     dateKey: `${year}-${monthStr}-${dayStr}`,
-    utcDayStartMs: Date.UTC(year, monthIndex, day),
     shiftedMs,
   };
 }
@@ -357,22 +354,14 @@ export function getEffectiveStreak(
 }
 
 /**
- * Returns deterministic puzzle number and daily target word based on India Standard Time (IST).
- * Launch date Dec 11, 2026 (IST) is Puzzle #1, advancing +1 each midnight IST.
+ * Returns today's IST calendar dateKey and display label.
+ * Daily puzzle numbers are authored strictly on the server (daily_puzzles / lex_get_or_create_daily_puzzle).
  */
 export function getDailyPuzzleInfo(date: Date = new Date()): {
-  puzzleNumber: number;
   dateKey: string;
-  targetWord: string;
   formattedDate: string;
 } {
-  const { year, monthIndex, day, dateKey, utcDayStartMs } = getIstCalendarParts(date);
-  const dayDiff = Math.max(
-    1,
-    Math.floor((utcDayStartMs - DAILY_LAUNCH_EPOCH_UTC) / 86_400_000) + 1
-  );
-  const wordIndex =
-    (((dayDiff - 1) % CLEAN_TARGETS.length) + CLEAN_TARGETS.length) % CLEAN_TARGETS.length;
+  const { year, monthIndex, day, dateKey } = getIstCalendarParts(date);
 
   const formattedDate = new Date(Date.UTC(year, monthIndex, day)).toLocaleDateString('en-US', {
     month: 'short',
@@ -382,9 +371,7 @@ export function getDailyPuzzleInfo(date: Date = new Date()): {
   });
 
   return {
-    puzzleNumber: dayDiff,
     dateKey,
-    targetWord: CLEAN_TARGETS[wordIndex] ?? 'PLANT',
     formattedDate,
   };
 }

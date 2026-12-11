@@ -276,6 +276,11 @@ export function mapRawPlayerToProfile(
   };
 }
 
+function parsePositivePuzzleNumber(val: unknown): number | null {
+  const num = Number(val);
+  return Number.isInteger(num) && num > 0 ? num : null;
+}
+
 export function mapBootstrapPayload(
   raw: RawBootstrapPayload,
   dateKey: string
@@ -294,19 +299,27 @@ export function mapBootstrapPayload(
   }
 
   const rawHistory = Array.isArray(raw.history) ? raw.history : [];
-  const history: PuzzleHistoryEntry[] = rawHistory.map((h) => ({
-    puzzleNumber: Number(h.puzzleNumber ?? 1),
-    dateKey: String(h.dateKey ?? ''),
-    // Strictly never store or reveal Daily answer words in history list
-    word: '',
-    guessesUsed: Number(h.guessesUsed ?? 0),
-    won: Boolean(h.won),
-    elapsedSeconds: Number(h.elapsedSeconds ?? 0),
-    mode: 'daily',
-    score: Number(h.score ?? 0),
-    hintsUsed: Number(h.hintsUsed ?? 0),
-    coinsEarned: Number(h.coinsEarned ?? 0),
-  }));
+  const history: PuzzleHistoryEntry[] = rawHistory
+    .map((h): PuzzleHistoryEntry | null => {
+      const entryPuzzleNumber = parsePositivePuzzleNumber(h.puzzleNumber);
+      if (entryPuzzleNumber === null) {
+        return null;
+      }
+      return {
+        puzzleNumber: entryPuzzleNumber,
+        dateKey: String(h.dateKey ?? ''),
+        // Strictly never store or reveal Daily answer words in history list
+        word: '',
+        guessesUsed: Number(h.guessesUsed ?? 0),
+        won: Boolean(h.won),
+        elapsedSeconds: Number(h.elapsedSeconds ?? 0),
+        mode: 'daily',
+        score: Number(h.score ?? 0),
+        hintsUsed: Number(h.hintsUsed ?? 0),
+        coinsEarned: Number(h.coinsEarned ?? 0),
+      };
+    })
+    .filter((entry): entry is PuzzleHistoryEntry => entry !== null);
 
   const coinHistory = Array.isArray(raw.coinTransactions) ? raw.coinTransactions : [];
   const claimedAchievements = Array.isArray(raw.player.claimed_achievements)
@@ -316,13 +329,16 @@ export function mapBootstrapPayload(
   const profile = mapRawPlayerToProfile(raw.player, ownedThemes, ownedAvatars, history, {
     coinHistory,
   });
-  const puzzleNumber = Number(raw.puzzleNumber ?? 1);
+  const puzzleNumber = parsePositivePuzzleNumber(raw.puzzleNumber);
+  if (puzzleNumber === null) {
+    throw new Error('Server did not return a valid daily puzzle number.');
+  }
 
   let dailySession: DailyRemoteSessionState;
   if (raw.dailyResult) {
     const solved = Boolean(raw.dailyResult.solved);
     dailySession = {
-      puzzleNumber: Number(raw.dailyResult.puzzle_number ?? puzzleNumber),
+      puzzleNumber: parsePositivePuzzleNumber(raw.dailyResult.puzzle_number) ?? puzzleNumber,
       dateKey: String(raw.dailyResult.puzzle_date ?? dateKey),
       guesses: Array.isArray(raw.dailyResult.guesses) ? raw.dailyResult.guesses : [],
       evaluations: normalizeEvaluationsMatrix(raw.dailyResult.evaluations),
@@ -576,6 +592,7 @@ export async function useDailyHintRemote(
 }
 
 export interface SubmitDailyGuessResponse {
+  puzzleNumber?: number;
   rowEvaluation: TileState[];
   guesses: string[];
   evaluations: TileState[][];
@@ -610,6 +627,7 @@ export async function submitDailyGuessRemote(
     throw await extractReadableSupabaseError(error, 'Could not submit daily guess');
   }
   const raw = data as {
+    puzzleNumber?: number;
     rowEvaluation: unknown[];
     guesses: string[];
     evaluations: unknown;
@@ -628,7 +646,9 @@ export async function submitDailyGuessRemote(
     rankXpAwarded?: number;
     player?: RawPlayerRow;
   };
+  const parsedPuzzleNumber = parsePositivePuzzleNumber(raw.puzzleNumber);
   return {
+    ...(parsedPuzzleNumber !== null ? { puzzleNumber: parsedPuzzleNumber } : {}),
     rowEvaluation: Array.isArray(raw.rowEvaluation)
       ? raw.rowEvaluation.map((c) => normalizeTileState(c))
       : [],

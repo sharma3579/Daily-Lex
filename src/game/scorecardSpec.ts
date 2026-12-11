@@ -10,7 +10,7 @@ import type { ResolvedTilePalette } from '../services/settings/settingsPreferenc
 
 export interface ScorecardInput {
   mode: GameMode;
-  puzzleNumber: number;
+  puzzleNumber: number | null;
   guesses: readonly string[];
   targetWord: string;
   rowEvaluations?: readonly (readonly TileState[])[];
@@ -71,7 +71,13 @@ export function buildScorecardSpec(input: ScorecardInput): ScorecardSpec {
   });
 
   const scoreLabel = input.won ? `${input.guesses.length}/${MAX_GUESSES}` : `X/${MAX_GUESSES}`;
-  const modeTitle = input.mode === 'daily' ? `Daily #${input.puzzleNumber}` : 'Practice Puzzle';
+  const hasPuzzleNumber = typeof input.puzzleNumber === 'number' && input.puzzleNumber > 0;
+  const modeTitle =
+    input.mode === 'daily'
+      ? hasPuzzleNumber
+        ? `Daily #${input.puzzleNumber}`
+        : 'Daily Puzzle'
+      : 'Practice Puzzle';
   const subtitle = input.playerName ? `${modeTitle} · ${input.playerName}` : modeTitle;
 
   const tileColors: ScorecardTileColors | undefined = input.tilePalette
@@ -117,9 +123,12 @@ export function buildScorecardSpec(input: ScorecardInput): ScorecardSpec {
  */
 export function buildSpoilerFreeShareText(input: ScorecardInput): string {
   const score = input.won ? `${input.guesses.length}/${MAX_GUESSES}` : `X/${MAX_GUESSES}`;
+  const hasPuzzleNumber = typeof input.puzzleNumber === 'number' && input.puzzleNumber > 0;
   const header =
     input.mode === 'daily'
-      ? `DailyLex #${input.puzzleNumber} · ${score}`
+      ? hasPuzzleNumber
+        ? `DailyLex #${input.puzzleNumber} · ${score}`
+        : `DailyLex · ${score}`
       : `DailyLex Practice · ${score}`;
 
   const correctSq = input.tilePalette?.correct.emojiSquare ?? '🟩';

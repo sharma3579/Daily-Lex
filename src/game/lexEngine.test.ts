@@ -161,20 +161,19 @@ test('getDailyPuzzleInfo, IST midnight countdown, and calendar streak helpers wo
   const launchDay = new Date('2026-12-11T00:00:00+05:30');
   const launchDayLate = new Date('2026-12-11T23:59:59+05:30');
   const dayTwo = new Date('2026-12-12T00:00:00+05:30');
-  // 2026-12-11 23:30 UTC is already 2026-12-12 05:00 IST -> Puzzle #2
+  // 2026-12-11 23:30 UTC is already 2026-12-12 05:00 IST
   const utcEveningDec11 = new Date('2026-12-11T23:30:00Z');
 
   const infoLaunch = getDailyPuzzleInfo(launchDay);
   const infoDayTwo = getDailyPuzzleInfo(dayTwo);
 
-  assert.equal(infoLaunch.puzzleNumber, 1);
+  assert.equal('puzzleNumber' in infoLaunch, false);
+  assert.equal('targetWord' in infoLaunch, false);
   assert.equal(infoLaunch.dateKey, '2026-12-11');
   assert.equal(infoLaunch.formattedDate, 'Dec 11, 2026');
-  assert.equal(infoLaunch.targetWord.length, 5);
 
   assert.deepEqual(getDailyPuzzleInfo(launchDayLate), infoLaunch);
 
-  assert.equal(infoDayTwo.puzzleNumber, 2);
   assert.equal(infoDayTwo.dateKey, '2026-12-12');
   assert.equal(infoDayTwo.formattedDate, 'Dec 12, 2026');
   assert.deepEqual(getDailyPuzzleInfo(utcEveningDec11), infoDayTwo);

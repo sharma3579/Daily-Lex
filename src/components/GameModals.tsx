@@ -106,7 +106,7 @@ interface OutcomeModalProps {
   mode: GameMode;
   targetWord: string;
   guesses: readonly string[];
-  puzzleNumber: number;
+  puzzleNumber: number | null;
   elapsedSeconds: number;
   hintsUsed: number;
   score: number;
@@ -186,7 +186,7 @@ export function OutcomeModal({
     };
   }, [scorecardInput]);
 
-  const fileName = `dailylex-${mode === 'daily' ? puzzleNumber : 'practice'}-scorecard.png`;
+  const fileName = `dailylex-${mode === 'daily' ? puzzleNumber ?? 'daily' : 'practice'}-scorecard.png`;
   const shareText = useMemo(() => buildSpoilerFreeShareText(scorecardInput), [scorecardInput]);
   const launchUrl = useMemo(() => getDailyLexLaunchUrl(), []);
 

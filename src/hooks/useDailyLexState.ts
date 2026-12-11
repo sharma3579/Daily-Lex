@@ -593,7 +593,10 @@ export function useDailyLexState() {
       if (queued.length > 0) {
         const cached = storageRepository.loadProfileSync();
         if (cached.userId === resolvedId) {
-          activeProfile = cached;
+          activeProfile = {
+            ...cached,
+            history: serverProfile.history,
+          };
         }
       }
 
@@ -662,20 +665,23 @@ export function useDailyLexState() {
       try {
         const authRes = await authenticateWithTelegram({ initData });
         const bootstrap = await fetchPlayerBootstrap(targetDateKey);
+        if (!Number.isInteger(bootstrap.puzzleNumber) || bootstrap.puzzleNumber <= 0) {
+          throw new Error('Server did not return a valid daily puzzle number.');
+        }
         const resolvedId = bootstrap.telegramId || authRes.telegramId;
         playerIdRef.current = resolvedId;
         setPlayerIdentity({
           telegramId: resolvedId,
           displayName: bootstrap.displayName || authRes.displayName || 'Player',
         });
-        setAuthStatus('authenticated');
-        authStatusRef.current = 'authenticated';
         await hydrateBootstrapState(
           resolvedId,
           bootstrap.profile,
           bootstrap.dailySession,
           bootstrap.claimedAchievements
         );
+        setAuthStatus('authenticated');
+        authStatusRef.current = 'authenticated';
       } catch (err) {
         const message =
           err instanceof Error && err.message
@@ -728,9 +734,11 @@ export function useDailyLexState() {
   }, [authStatus, pendingSyncCount, flushPendingSyncQueue]);
 
   const refreshForDate = useCallback(
-    async (dateKey: string) => {
-      if (authStatus !== 'authenticated') return;
-      if (isDeviceOffline()) return;
+    async (
+      dateKey: string
+    ): Promise<{ puzzleNumber: number; dateKey: string } | null> => {
+      if (authStatus !== 'authenticated') return null;
+      if (isDeviceOffline()) return null;
       try {
         const bootstrap = await fetchPlayerBootstrap(dateKey);
         playerIdRef.current = bootstrap.telegramId;
@@ -744,8 +752,13 @@ export function useDailyLexState() {
           bootstrap.dailySession,
           bootstrap.claimedAchievements
         );
+        return {
+          puzzleNumber: bootstrap.puzzleNumber,
+          dateKey: bootstrap.dailySession.dateKey,
+        };
       } catch {
         // Keep current local state if rollover refresh fails while offline
+        return null;
       }
     },
     [authStatus, hydrateBootstrapState]
@@ -966,20 +979,26 @@ export function useDailyLexState() {
             ? hintsUsedCount
             : dailySession?.hintsUsed ?? 0;
 
-        setDailySession((prev) => ({
-          puzzleNumber: prev?.puzzleNumber ?? getDailyPuzzleInfo().puzzleNumber,
-          dateKey,
-          guesses: res.guesses,
-          evaluations: res.evaluations,
-          hintedLetters: res.finished ? {} : prev?.hintedLetters ?? {},
-          hintsUsed: prev?.hintsUsed ?? resolvedHintsUsed,
-          elapsedSeconds: Math.max(1, Math.floor(elapsedSeconds)),
-          won: res.finished ? res.solved : null,
-          solvedAnswerWord: res.solved && res.answerWord ? res.answerWord : '',
-          score: res.score ?? 0,
-          coinsEarned: res.coinsEarned ?? 0,
-          xpEarned: res.xpEarned ?? 0,
-        }));
+        setDailySession((prev) => {
+          const resolvedPuzzleNumber = res.puzzleNumber ?? prev?.puzzleNumber;
+          if (!resolvedPuzzleNumber || resolvedPuzzleNumber <= 0) {
+            return prev;
+          }
+          return {
+            puzzleNumber: resolvedPuzzleNumber,
+            dateKey,
+            guesses: res.guesses,
+            evaluations: res.evaluations,
+            hintedLetters: res.finished ? {} : prev?.hintedLetters ?? {},
+            hintsUsed: prev?.hintsUsed ?? resolvedHintsUsed,
+            elapsedSeconds: Math.max(1, Math.floor(elapsedSeconds)),
+            won: res.finished ? res.solved : null,
+            solvedAnswerWord: res.solved && res.answerWord ? res.answerWord : '',
+            score: res.score ?? 0,
+            coinsEarned: res.coinsEarned ?? 0,
+            xpEarned: res.xpEarned ?? 0,
+          };
+        });
 
         let nextEvalProfile: UserStatsRecord = rawProfileRef.current;
         if (res.player) {
@@ -1198,7 +1217,7 @@ export function useDailyLexState() {
         const idempotencyKey = generateWalletTxId('practice_finish');
         const localOutcome = applyRoundOutcome(current, {
           mode: 'practice',
-          puzzleNumber: info.puzzleNumber,
+          puzzleNumber: 0,
           dateKey: info.dateKey,
           targetWord: 'PRACT',
           guessesUsed: clampedGuesses,

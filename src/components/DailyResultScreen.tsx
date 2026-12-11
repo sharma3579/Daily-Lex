@@ -35,7 +35,7 @@ import { PlayerAvatar } from './PlayerAvatar';
 
 interface DailyResultScreenProps {
   profile: PlayerProfile & { guessDistribution: GuessDistribution };
-  puzzleNumber: number;
+  puzzleNumber: number | null;
   formattedDate: string;
   targetWord: string;
   guesses: readonly string[];
@@ -153,7 +153,7 @@ export function DailyResultScreen({
   const scorecardSpec = useMemo(() => buildScorecardSpec(scorecardInput), [scorecardInput]);
   const shareText = useMemo(() => buildSpoilerFreeShareText(scorecardInput), [scorecardInput]);
   const launchUrl = useMemo(() => getDailyLexLaunchUrl(), []);
-  const fileName = `dailylex-${puzzleNumber}-scorecard.png`;
+  const fileName = `dailylex-${puzzleNumber ?? 'daily'}-scorecard.png`;
 
   useEffect(() => {
     let active = true;
@@ -273,7 +273,8 @@ export function DailyResultScreen({
                 Today&apos;s Result
               </h1>
               <p className="font-home-mono text-[12px] leading-[16px] font-semibold text-[#A3ABC4] tabular-nums">
-                Puzzle #{puzzleNumber} · {formattedDate}
+                {puzzleNumber !== null ? `Puzzle #${puzzleNumber} · ` : ''}
+                {formattedDate}
               </p>
             </div>
 
