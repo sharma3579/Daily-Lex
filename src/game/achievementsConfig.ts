@@ -2,6 +2,12 @@ import type { PlayerProfile } from './lexEngine';
 import type { GuessDistribution } from '../services/storage/types';
 import { COIN_ECONOMY_CONFIG } from './coinEconomyConfig';
 
+/**
+ * Feature flag for Achievements & achievement rewards.
+ * Set to false while rewards and achievement list are paused ("Coming Soon").
+ */
+export const ACHIEVEMENTS_ENABLED = false;
+
 export type AchievementId =
   | 'first_win'
   | 'quick_thinker'

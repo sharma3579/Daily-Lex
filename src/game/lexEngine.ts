@@ -266,18 +266,46 @@ export function isValidGuessWord(word: string, targetWord?: string): boolean {
   return VALID_WORD_SET.has(upper);
 }
 
+const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+const DAILY_LAUNCH_EPOCH_UTC = Date.UTC(2026, 11, 11); // Dec 11, 2026 (IST) = Puzzle #1
+
+function getIstCalendarParts(date: Date = new Date()): {
+  year: number;
+  monthIndex: number;
+  day: number;
+  dateKey: string;
+  utcDayStartMs: number;
+  shiftedMs: number;
+} {
+  const shiftedMs = date.getTime() + IST_OFFSET_MS;
+  const ist = new Date(shiftedMs);
+  const year = ist.getUTCFullYear();
+  const monthIndex = ist.getUTCMonth();
+  const day = ist.getUTCDate();
+  const monthStr = String(monthIndex + 1).padStart(2, '0');
+  const dayStr = String(day).padStart(2, '0');
+  return {
+    year,
+    monthIndex,
+    day,
+    dateKey: `${year}-${monthStr}-${dayStr}`,
+    utcDayStartMs: Date.UTC(year, monthIndex, day),
+    shiftedMs,
+  };
+}
+
 export function getLocalDateKey(date: Date = new Date()): string {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
+  return getIstCalendarParts(date).dateKey;
 }
 
 export function getPreviousLocalDateKey(dateKey: string): string {
   const [y, m, d] = dateKey.split('-').map(Number);
   if (!y || !m || !d) return '';
-  const prev = new Date(y, m - 1, d - 1);
-  return getLocalDateKey(prev);
+  const prev = new Date(Date.UTC(y, m - 1, d - 1));
+  const year = prev.getUTCFullYear();
+  const month = String(prev.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(prev.getUTCDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
 }
 
 export function getDaysBetweenLocalDateKeys(
@@ -329,7 +357,8 @@ export function getEffectiveStreak(
 }
 
 /**
- * Returns deterministic puzzle number and daily target word based on local calendar date.
+ * Returns deterministic puzzle number and daily target word based on India Standard Time (IST).
+ * Launch date Dec 11, 2026 (IST) is Puzzle #1, advancing +1 each midnight IST.
  */
 export function getDailyPuzzleInfo(date: Date = new Date()): {
   puzzleNumber: number;
@@ -337,37 +366,33 @@ export function getDailyPuzzleInfo(date: Date = new Date()): {
   targetWord: string;
   formattedDate: string;
 } {
-  const epoch = Date.UTC(2025, 11, 27); // Fixed epoch so Puzzle #1 advances +1 per local day
-  const utcDay = Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
-  const dayDiff = Math.max(1, Math.floor((utcDay - epoch) / 86_400_000) + 1);
+  const { year, monthIndex, day, dateKey, utcDayStartMs } = getIstCalendarParts(date);
+  const dayDiff = Math.max(
+    1,
+    Math.floor((utcDayStartMs - DAILY_LAUNCH_EPOCH_UTC) / 86_400_000) + 1
+  );
   const wordIndex =
     (((dayDiff - 1) % CLEAN_TARGETS.length) + CLEAN_TARGETS.length) % CLEAN_TARGETS.length;
 
-  const formattedDate = date.toLocaleDateString('en-US', {
+  const formattedDate = new Date(Date.UTC(year, monthIndex, day)).toLocaleDateString('en-US', {
     month: 'short',
     day: 'numeric',
     year: 'numeric',
+    timeZone: 'UTC',
   });
 
   return {
     puzzleNumber: dayDiff,
-    dateKey: getLocalDateKey(date),
+    dateKey,
     targetWord: CLEAN_TARGETS[wordIndex] ?? 'PLANT',
     formattedDate,
   };
 }
 
 export function getSecondsUntilLocalMidnight(now: Date = new Date()): number {
-  const nextMidnight = new Date(
-    now.getFullYear(),
-    now.getMonth(),
-    now.getDate() + 1,
-    0,
-    0,
-    0,
-    0
-  );
-  return Math.max(0, Math.ceil((nextMidnight.getTime() - now.getTime()) / 1000));
+  const { year, monthIndex, day, shiftedMs } = getIstCalendarParts(now);
+  const nextIstMidnightShiftedMs = Date.UTC(year, monthIndex, day + 1, 0, 0, 0, 0);
+  return Math.max(0, Math.ceil((nextIstMidnightShiftedMs - shiftedMs) / 1000));
 }
 
 export function formatCountdown(totalSeconds: number): string {

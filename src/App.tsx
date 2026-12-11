@@ -78,6 +78,7 @@ import { SaveFailedModal } from './components/SaveFailedModal';
 import { FreshStartTodayModal, StreakFreezeUsedModal } from './components/StreakModals';
 import { StreakNotificationEvent } from './game/statsManager';
 import {
+  ACHIEVEMENTS_ENABLED,
   ACHIEVEMENT_TIMING_CONFIG,
   AchievementDefinition,
 } from './game/achievementsConfig';
@@ -138,6 +139,18 @@ export default function App() {
     purchaseStreakFreeze,
     purchaseCoinPack,
   } = useDailyLexState();
+
+  const activePuzzleNumber = useMemo(() => {
+    if (
+      dailySession &&
+      dailySession.dateKey === dailyInfo.dateKey &&
+      Number.isFinite(dailySession.puzzleNumber) &&
+      dailySession.puzzleNumber > 0
+    ) {
+      return dailySession.puzzleNumber;
+    }
+    return dailyInfo.puzzleNumber;
+  }, [dailySession, dailyInfo.dateKey, dailyInfo.puzzleNumber]);
 
   const [gameStatus, setGameStatus] = useState<GameStatus>('title');
   const [mode, setMode] = useState<GameMode>(() =>
@@ -394,12 +407,12 @@ export default function App() {
   const refreshLeaderboard = useCallback(async () => {
     if (authStatus !== 'authenticated') return;
     try {
-      const entries = await getTodayLeaderboard(dailyInfo.dateKey, dailyInfo.puzzleNumber);
+      const entries = await getTodayLeaderboard(dailyInfo.dateKey, activePuzzleNumber);
       setLeaderboardEntries(entries);
     } catch {
       // Preserve current leaderboard snapshot on transient network failure
     }
-  }, [authStatus, dailyInfo.dateKey, dailyInfo.puzzleNumber]);
+  }, [authStatus, dailyInfo.dateKey, activePuzzleNumber]);
 
   useEffect(() => {
     if (authStatus === 'authenticated') {
@@ -493,8 +506,8 @@ export default function App() {
         hasActiveStreak: Boolean(activeStreakNotification),
         hasLevelUp: Boolean(levelUpNotification),
         hasRankUp: Boolean(rankUpNotification),
-        hasActiveAchievement: Boolean(activeAchievement),
-        hasQueuedAchievement: achievementQueue.length > 0,
+        hasActiveAchievement: ACHIEVEMENTS_ENABLED && Boolean(activeAchievement),
+        hasQueuedAchievement: ACHIEVEMENTS_ENABLED && achievementQueue.length > 0,
         gameStatus,
         showOutcomeModal,
         showHelp,
@@ -629,7 +642,7 @@ export default function App() {
 
   // Enqueue any background Daily achievement unlocks (e.g. bootstrap or midnight rollover)
   useEffect(() => {
-    if (backgroundUnlockedAchievements.length === 0) return;
+    if (!ACHIEVEMENTS_ENABLED || backgroundUnlockedAchievements.length === 0) return;
     const consumed = consumeBackgroundUnlockedAchievements();
     if (consumed.length === 0) return;
     setAchievementQueue((prev) => {
@@ -646,7 +659,7 @@ export default function App() {
   // - Wait ~1s on Daily Result screen before showing the first newly unlocked popup
   // - Wait ~500ms between consecutive queued popups
   useEffect(() => {
-    if (authStatus !== 'authenticated') {
+    if (!ACHIEVEMENTS_ENABLED || authStatus !== 'authenticated') {
       setAchievementQueue([]);
       setActiveAchievement(null);
       setAwaitDailyResultDelay(false);
@@ -950,7 +963,7 @@ export default function App() {
             xpEarned: data.xpEarned ?? 0,
           });
 
-          if (res.unlockedAchievements.length > 0) {
+          if (ACHIEVEMENTS_ENABLED && res.unlockedAchievements.length > 0) {
             setAwaitDailyResultDelay(true);
             setAchievementQueue((prev) => {
               const existingIds = new Set(prev.map((a) => a.id));
@@ -1611,7 +1624,7 @@ export default function App() {
       gameStatus !== 'settings'
     ) {
       return {
-        puzzleNumber: dailyInfo.puzzleNumber,
+        puzzleNumber: activePuzzleNumber,
         dateKey: dailyInfo.dateKey,
         guesses,
         evaluations: dailyEvaluations,
@@ -1629,7 +1642,7 @@ export default function App() {
   }, [
     dailySession,
     dailyInfo.dateKey,
-    dailyInfo.puzzleNumber,
+    activePuzzleNumber,
     mode,
     gameStatus,
     guesses,
@@ -1691,7 +1704,7 @@ export default function App() {
       {gameStatus === 'title' ? (
         <TitleScreen
           profile={profile}
-          puzzleNumber={dailyInfo.puzzleNumber}
+          puzzleNumber={activePuzzleNumber}
           dateKey={dailyInfo.dateKey}
           formattedDate={dailyInfo.formattedDate}
           secondsUntilMidnight={secondsUntilMidnight}
@@ -1728,7 +1741,7 @@ export default function App() {
         />
       ) : gameStatus === 'leaderboard' ? (
         <LeaderboardScreen
-          puzzleNumber={dailyInfo.puzzleNumber}
+          puzzleNumber={activePuzzleNumber}
           countdownText={countdownText}
           entries={leaderboardEntries}
           currentUserEntry={currentUserLeaderboardEntry}
@@ -1776,7 +1789,7 @@ export default function App() {
       ) : gameStatus === 'result' ? (
         <DailyResultScreen
           profile={profile}
-          puzzleNumber={dailyInfo.puzzleNumber}
+          puzzleNumber={activePuzzleNumber}
           formattedDate={dailyInfo.formattedDate}
           targetWord={
             todayDailySession?.won === true ? todayDailySession.solvedAnswerWord : ''
@@ -1817,7 +1830,7 @@ export default function App() {
             <main className="w-full max-w-[430px] mx-auto flex-1 lg:flex-none flex flex-col justify-between gap-2 h-full lg:h-auto">
               <GameHeader
                 mode={mode}
-                puzzleNumber={dailyInfo.puzzleNumber}
+                puzzleNumber={activePuzzleNumber}
                 guessesCount={guesses.length}
                 elapsedSeconds={elapsedSeconds}
                 profile={profile}
@@ -2086,7 +2099,7 @@ export default function App() {
           mode={mode}
           targetWord={targetWord}
           guesses={guesses}
-          puzzleNumber={dailyInfo.puzzleNumber}
+          puzzleNumber={activePuzzleNumber}
           elapsedSeconds={elapsedSeconds}
           hintsUsed={hintsUsed}
           score={lastOutcomeReward.score}
@@ -2151,7 +2164,7 @@ export default function App() {
         />
       )}
 
-      {activeQueuedPopup === 'achievement' && activeAchievement && (
+      {ACHIEVEMENTS_ENABLED && activeQueuedPopup === 'achievement' && activeAchievement && (
         <AchievementUnlockedModal
           achievement={activeAchievement}
           isTopModal={!saveFailedModalOpen}

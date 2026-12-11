@@ -19,6 +19,7 @@ import {
   getDailyPuzzleInfo,
   getLevelInfo,
 } from '../game/lexEngine';
+import { ACHIEVEMENTS_ENABLED } from '../game/achievementsConfig';
 import { getStreakMilestoneRewardForDay } from '../game/coinEconomyConfig';
 import {
   DailyRewardCycleRecord,
@@ -614,16 +615,32 @@ export function TitleScreen({
               </span>
             </button>
 
-            <button
-              type="button"
-              onClick={() => showHomeNotice('Achievements — Coming soon')}
-              className="flex flex-col items-center justify-center gap-1.5 min-h-[80px] px-2 py-3 rounded-[16px] bg-[#171F33]/80 backdrop-blur-md border border-[#283044] hover:bg-[#222A3D] active:scale-[0.98] transition-all duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3] cursor-pointer"
-            >
-              <Award className="w-5 h-5 text-[#FFB95F]" aria-hidden="true" />
-              <span className="font-home-body text-[12px] leading-[16px] font-semibold text-[#EEF0FF]">
-                Achievements
-              </span>
-            </button>
+            {ACHIEVEMENTS_ENABLED ? (
+              <button
+                type="button"
+                onClick={() => showHomeNotice('Achievements — Coming soon')}
+                className="flex flex-col items-center justify-center gap-1.5 min-h-[80px] px-2 py-3 rounded-[16px] bg-[#171F33]/80 backdrop-blur-md border border-[#283044] hover:bg-[#222A3D] active:scale-[0.98] transition-all duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3] cursor-pointer"
+              >
+                <Award className="w-5 h-5 text-[#FFB95F]" aria-hidden="true" />
+                <span className="font-home-body text-[12px] leading-[16px] font-semibold text-[#EEF0FF]">
+                  Achievements
+                </span>
+              </button>
+            ) : (
+              <div
+                data-testid="home-achievements-coming-soon"
+                aria-label="Achievements, Coming soon"
+                className="flex flex-col items-center justify-center gap-1 min-h-[80px] px-2 py-2.5 rounded-[16px] bg-[#131B2E]/75 border border-[#283044]/80 opacity-85 select-none"
+              >
+                <Award className="w-5 h-5 text-[#A3ABC4]" aria-hidden="true" />
+                <span className="font-home-body text-[12px] leading-[16px] font-semibold text-[#EEF0FF]">
+                  Achievements
+                </span>
+                <span className="font-home-body text-[11px] leading-[15px] font-medium text-[#A3ABC4]">
+                  Coming Soon
+                </span>
+              </div>
+            )}
 
             <button
               type="button"

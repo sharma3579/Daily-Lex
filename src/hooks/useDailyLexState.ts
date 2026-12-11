@@ -22,6 +22,7 @@ import {
   getLevelInfo,
 } from '../game/lexEngine';
 import {
+  ACHIEVEMENTS_ENABLED,
   AchievementDefinition,
   AchievementId,
   DailyAchievementContext,
@@ -32,7 +33,6 @@ import {
   loadAchievementsRecord,
   saveAchievementsRecord,
 } from '../game/achievementsConfig';
-import { getCoinPackDefinition } from '../game/storeCatalog';
 import {
   StorePurchaseError,
   StreakNotificationEvent,
@@ -65,7 +65,6 @@ import {
   authenticateWithTelegram,
   claimDailyRewardRemote,
   claimProgressionRewardsRemote,
-  creditCoinPackRemote,
   equipCosmeticRemote,
   fetchPlayerBootstrap,
   mapRawPlayerToProfile,
@@ -323,16 +322,22 @@ export function useDailyLexState() {
       newlyCompletedRanks: RankCompletionAward[];
     }> => {
       const normalizedKey = playerKey?.trim() || null;
-      const stored = loadAchievementsRecord(normalizedKey);
-      const mergedKnownUnlockedIds = Array.from(
-        new Set<AchievementId>([
-          ...stored.unlockedIds,
-          ...(options?.serverClaimedAchievementIds ?? []),
-        ])
-      );
+      const stored = ACHIEVEMENTS_ENABLED
+        ? loadAchievementsRecord(normalizedKey)
+        : createEmptyAchievementsRecord();
+      const mergedKnownUnlockedIds = ACHIEVEMENTS_ENABLED
+        ? Array.from(
+            new Set<AchievementId>([
+              ...stored.unlockedIds,
+              ...(options?.serverClaimedAchievementIds ?? []),
+            ])
+          )
+        : [];
 
-      // Determine newly earned achievements not yet claimed
-      const newlyUnlocked = evaluateNewAchievementUnlocks(ctx, mergedKnownUnlockedIds);
+      // Determine newly earned achievements not yet claimed (paused when ACHIEVEMENTS_ENABLED is false)
+      const newlyUnlocked = ACHIEVEMENTS_ENABLED
+        ? evaluateNewAchievementUnlocks(ctx, mergedKnownUnlockedIds)
+        : [];
       const syncedRecord =
         newlyUnlocked.length > 0
           ? applyAchievementUnlocksToRecord(
@@ -346,7 +351,10 @@ export function useDailyLexState() {
               xpDelta: 0,
             };
 
-      if (newlyUnlocked.length > 0 || (options?.serverClaimedAchievementIds?.length ?? 0) > 0) {
+      if (
+        ACHIEVEMENTS_ENABLED &&
+        (newlyUnlocked.length > 0 || (options?.serverClaimedAchievementIds?.length ?? 0) > 0)
+      ) {
         saveAchievementsRecord(syncedRecord.nextRecord, normalizedKey);
       }
       setAchievementsRecord(syncedRecord.nextRecord);
@@ -1536,65 +1544,14 @@ export function useDailyLexState() {
     }
   }, [notifySaveFailureOnce, persistProfileLocally]);
 
-  // Coin Pack purchase flow: credits ONLY after server RPC succeeds
+  // Coin Packs are paused ("Coming Soon") until payment integration is live
   const purchaseCoinPack = useCallback(
     async (
-      packId: string
+      _packId: string
     ): Promise<{ success: boolean; coinsAdded?: number; error?: StorePurchaseError }> => {
-      const lockKey = `purchase_coin_pack:${packId}`;
-      if (actionLockRef.current.has(lockKey)) {
-        return { success: false, error: 'save_failed' };
-      }
-      actionLockRef.current.add(lockKey);
-
-      try {
-        const pack = getCoinPackDefinition(packId);
-        if (!pack) {
-          return { success: false, error: 'not_found' };
-        }
-
-        if (isDeviceOffline()) {
-          notifySaveFailureOnce();
-          return { success: false, error: 'save_failed' };
-        }
-
-        const current = rawProfileRef.current;
-        const idempotencyKey = generateWalletTxId(`coin_pack_${packId}`);
-
-        setIsSaving(true);
-        setSaveError(null);
-        try {
-          const res = await creditCoinPackRemote(packId, idempotencyKey);
-
-          const txSim = applyCoinTransaction(current, {
-            reason: 'coin_pack_purchase',
-            amount: pack.coins,
-            idempotencyKey,
-            note: `Purchased ${pack.coins} Coin Pack (${pack.priceInr})`,
-          });
-
-          persistProfileLocally(
-            mergeRemotePlayerProfile(res.player, current, {
-              extraTx: txSim.transaction,
-            })
-          );
-          failurePopupShownRef.current = false;
-          return { success: true, coinsAdded: res.coinsAdded || pack.coins };
-        } catch (err) {
-          const classified = classifyPurchaseError(err);
-          if (classified === 'not_found') {
-            return { success: false, error: 'not_found' };
-          }
-          notifySaveFailureOnce();
-          return { success: false, error: 'save_failed' };
-        } finally {
-          setIsSaving(false);
-        }
-      } finally {
-        actionLockRef.current.delete(lockKey);
-      }
+      return { success: false, error: 'save_failed' };
     },
-    [notifySaveFailureOnce, persistProfileLocally]
+    []
   );
 
   const checkAndReconcileStreak = useCallback(
@@ -1625,7 +1582,7 @@ export function useDailyLexState() {
     playerIdentity,
     profile,
     dailySession,
-    unlockedAchievements: achievementsRecord.unlockedIds,
+    unlockedAchievements: ACHIEVEMENTS_ENABLED ? achievementsRecord.unlockedIds : [],
     backgroundUnlockedAchievements,
     consumeBackgroundUnlockedAchievements,
     levelUpNotification,

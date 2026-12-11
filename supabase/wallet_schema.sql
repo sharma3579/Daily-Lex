@@ -552,8 +552,8 @@ BEGIN
 
   v_prev_level := v_player.level;
 
-  -- 1. One-time Achievement Coins (untouched)
-  IF p_achievement_ids IS NOT NULL THEN
+  -- 1. One-time Achievement Coins (paused while Achievements are Coming Soon)
+  IF false AND p_achievement_ids IS NOT NULL THEN
     FOREACH v_ach IN ARRAY p_achievement_ids LOOP
       IF v_ach = ANY(v_player.claimed_achievements) THEN
         CONTINUE;
@@ -818,47 +818,8 @@ LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public
 AS $$
-DECLARE
-  v_tid bigint := public.auth_telegram_id();
-  v_player public.players%ROWTYPE;
-  v_coins integer;
-  v_key text;
-  v_tx record;
 BEGIN
-  IF v_tid IS NULL THEN
-    RAISE EXCEPTION 'unauthorized';
-  END IF;
-
-  v_coins := CASE p_pack_id
-    WHEN 'coins_500' THEN 500
-    WHEN 'coins_1500' THEN 1500
-    WHEN 'coins_3500' THEN 3500
-    WHEN 'coins_8000' THEN 8000
-    ELSE NULL
-  END;
-  IF v_coins IS NULL THEN
-    RAISE EXCEPTION 'not_found';
-  END IF;
-
-  v_key := COALESCE(
-    NULLIF(BTRIM(p_idempotency_key), ''),
-    'coin_pack:' || p_pack_id || ':' || gen_random_uuid()::text
-  );
-
-  SELECT * INTO v_tx FROM public.apply_coin_transaction(
-    v_tid,
-    'coin_pack_purchase',
-    v_coins,
-    v_key,
-    'Coin pack: ' || p_pack_id
-  );
-
-  SELECT * INTO v_player FROM public.players WHERE telegram_id = v_tid;
-  RETURN jsonb_build_object(
-    'success', true,
-    'coinsAdded', CASE WHEN v_tx.applied THEN v_coins ELSE 0 END,
-    'player', to_jsonb(v_player)
-  );
+  RAISE EXCEPTION 'coin_packs_disabled: Coin packs are coming soon';
 END;
 $$;
 

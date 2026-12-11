@@ -157,26 +157,37 @@ test('isValidGuessWord validates 5-letter dictionary entries', () => {
   assert.equal(isValidGuessWord('ABC12'), false);
 });
 
-test('getDailyPuzzleInfo, midnight countdown, and calendar streak helpers work deterministically', () => {
-  const dateA = new Date(2026, 11, 4);
-  const dateB = new Date(2026, 11, 5);
-  const infoA = getDailyPuzzleInfo(dateA);
-  const infoB = getDailyPuzzleInfo(dateB);
-  assert.equal(infoB.puzzleNumber, infoA.puzzleNumber + 1);
-  assert.equal(infoA.targetWord.length, 5);
-  assert.notEqual(infoA.dateKey, infoB.dateKey);
+test('getDailyPuzzleInfo, IST midnight countdown, and calendar streak helpers work deterministically', () => {
+  const launchDay = new Date('2026-12-11T00:00:00+05:30');
+  const launchDayLate = new Date('2026-12-11T23:59:59+05:30');
+  const dayTwo = new Date('2026-12-12T00:00:00+05:30');
+  // 2026-12-11 23:30 UTC is already 2026-12-12 05:00 IST -> Puzzle #2
+  const utcEveningDec11 = new Date('2026-12-11T23:30:00Z');
 
-  assert.deepEqual(getDailyPuzzleInfo(new Date(2026, 11, 5, 23, 59)), infoB);
+  const infoLaunch = getDailyPuzzleInfo(launchDay);
+  const infoDayTwo = getDailyPuzzleInfo(dayTwo);
 
-  assert.equal(getPreviousLocalDateKey('2026-12-05'), '2026-12-04');
-  assert.equal(isConsecutiveDay('2026-12-04', '2026-12-05'), true);
-  assert.equal(isConsecutiveDay('2026-12-03', '2026-12-05'), false);
+  assert.equal(infoLaunch.puzzleNumber, 1);
+  assert.equal(infoLaunch.dateKey, '2026-12-11');
+  assert.equal(infoLaunch.formattedDate, 'Dec 11, 2026');
+  assert.equal(infoLaunch.targetWord.length, 5);
 
-  assert.equal(getEffectiveStreak({ streak: 5, lastDailyWinDateKey: '2026-12-04' }, '2026-12-05'), 5);
-  assert.equal(getEffectiveStreak({ streak: 5, lastDailyWinDateKey: '2026-12-03' }, '2026-12-05'), 0);
+  assert.deepEqual(getDailyPuzzleInfo(launchDayLate), infoLaunch);
 
-  const lateNight = new Date(2026, 11, 5, 23, 59, 45);
-  assert.equal(getSecondsUntilLocalMidnight(lateNight), 15);
+  assert.equal(infoDayTwo.puzzleNumber, 2);
+  assert.equal(infoDayTwo.dateKey, '2026-12-12');
+  assert.equal(infoDayTwo.formattedDate, 'Dec 12, 2026');
+  assert.deepEqual(getDailyPuzzleInfo(utcEveningDec11), infoDayTwo);
+
+  assert.equal(getPreviousLocalDateKey('2026-12-12'), '2026-12-11');
+  assert.equal(isConsecutiveDay('2026-12-11', '2026-12-12'), true);
+  assert.equal(isConsecutiveDay('2026-12-10', '2026-12-12'), false);
+
+  assert.equal(getEffectiveStreak({ streak: 5, lastDailyWinDateKey: '2026-12-11' }, '2026-12-12'), 5);
+  assert.equal(getEffectiveStreak({ streak: 5, lastDailyWinDateKey: '2026-12-10' }, '2026-12-12'), 0);
+
+  const lateNightIst = new Date('2026-12-11T23:59:45+05:30');
+  assert.equal(getSecondsUntilLocalMidnight(lateNightIst), 15);
   assert.equal(formatCountdown(3665), '01:01:05');
 });
 

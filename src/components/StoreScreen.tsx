@@ -73,7 +73,7 @@ export function StoreScreen({
   onPurchaseAvatar,
   onEquipAvatar,
   onPurchaseStreakFreeze,
-  onPurchaseCoinPack,
+  onPurchaseCoinPack: _onPurchaseCoinPack,
   onInsufficientCoins,
 }: StoreScreenProps) {
   const [notice, setNotice] = useState<string | null>(null);
@@ -125,7 +125,8 @@ export function StoreScreen({
 
   const requestCoinPurchase = (item: PendingPurchase) => {
     if (isSubmitting || purchaseLockRef.current) return;
-    if (item.itemKind !== 'coin_pack' && profile.coins < item.price) {
+    if (item.itemKind === 'coin_pack') return;
+    if (profile.coins < item.price) {
       if (onInsufficientCoins) {
         onInsufficientCoins(item.price, profile.coins);
       } else {
@@ -361,57 +362,42 @@ export function StoreScreen({
             </div>
           </section>
 
-          {/* 2. Coin Packs (Rupees, with Best Value badge) */}
+          {/* 2. Coin Packs (Coming Soon — disabled until real payment is connected) */}
           <section
             ref={coinPacksRef}
             aria-labelledby="coins-heading"
             className="flex flex-col gap-2 animate-card-in"
           >
-            <h2
-              id="coins-heading"
-              className="font-home-display text-[16px] leading-[22px] font-bold text-[#EEF0FF]"
-            >
-              Coin Packs
-            </h2>
+            <div className="flex items-center justify-between gap-2">
+              <h2
+                id="coins-heading"
+                className="font-home-display text-[16px] leading-[22px] font-bold text-[#EEF0FF]"
+              >
+                Coin Packs
+              </h2>
+              <span className="font-home-body text-[12px] leading-[16px] font-semibold text-[#A3ABC4]">
+                Coming Soon
+              </span>
+            </div>
             <div className="grid grid-cols-2 gap-2">
               {COIN_PACKS.map((pack) => (
                 <button
                   key={pack.id}
                   type="button"
+                  disabled
+                  aria-disabled="true"
                   data-testid={`coin-pack-${pack.coins}`}
-                  onClick={() => {
-                    if (!onPurchaseCoinPack) {
-                      showNotice('Payments coming soon');
-                      return;
-                    }
-                    requestCoinPurchase({
-                      itemKind: 'coin_pack',
-                      itemName: `${pack.coins.toLocaleString('en-US')} Coins`,
-                      description: 'Add these coins directly to your DailyLex wallet.',
-                      price: 0,
-                      priceLabel: pack.priceInr,
-                      coinsToCredit: pack.coins,
-                      canEquip: false,
-                      onConfirm: () => onPurchaseCoinPack(pack.id),
-                    });
-                  }}
-                  className={`relative min-h-[56px] p-3 rounded-[16px] bg-[#171F33]/80 backdrop-blur-md border flex items-center justify-between hover:bg-[#222A3D] active:scale-[0.97] transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3] ${
-                    pack.bestValue ? 'border-[#4EDEA3]/70' : 'border-[#283044]'
-                  }`}
+                  aria-label={`${pack.coins.toLocaleString('en-US')} coins pack, coming soon`}
+                  className="relative min-h-[56px] p-3 rounded-[16px] bg-[#131B2E]/70 border border-[#283044]/80 flex items-center justify-between gap-2 opacity-80 cursor-not-allowed select-none"
                 >
-                  {pack.bestValue && (
-                    <span className="absolute -top-2.5 right-2 px-2 py-0.5 rounded-full bg-[#10B981] text-[#002113] font-home-body text-[11px] leading-[14px] font-bold shadow-sm">
-                      Best Value
-                    </span>
-                  )}
-                  <div className="flex items-center gap-2">
-                    <CoinIcon className="w-5 h-5 shrink-0" />
-                    <span className="font-home-mono text-[14px] leading-[18px] font-bold text-[#EEF0FF] tabular-nums">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <CoinIcon className="w-5 h-5 shrink-0 opacity-85" />
+                    <span className="font-home-mono text-[14px] leading-[18px] font-bold text-[#EEF0FF]/90 tabular-nums">
                       {pack.coins.toLocaleString('en-US')}
                     </span>
                   </div>
-                  <span className="font-home-mono text-[13px] leading-[16px] font-semibold text-[#4EDEA3] tabular-nums">
-                    {pack.priceInr}
+                  <span className="font-home-body text-[11px] leading-[15px] font-semibold text-[#A3ABC4] whitespace-nowrap">
+                    Coming Soon
                   </span>
                 </button>
               ))}

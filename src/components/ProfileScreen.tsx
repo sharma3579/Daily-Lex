@@ -19,6 +19,7 @@ import {
 import { AvatarId, PlayerProfile, getLevelInfo } from '../game/lexEngine';
 import {
   ACHIEVEMENTS_CATALOG,
+  ACHIEVEMENTS_ENABLED,
   AchievementIconId,
   AchievementId,
 } from '../game/achievementsConfig';
@@ -62,11 +63,12 @@ function renderProfileAchievementIcon(icon: AchievementIconId) {
 function formatPuzzleDate(dateKey: string): string {
   const [y, m, d] = dateKey.split('-').map(Number);
   if (!y || !m || !d) return dateKey;
-  const date = new Date(y, m - 1, d);
+  const date = new Date(Date.UTC(y, m - 1, d));
   return date.toLocaleDateString('en-US', {
     month: 'short',
     day: 'numeric',
     year: 'numeric',
+    timeZone: 'UTC',
   });
 }
 
@@ -501,7 +503,7 @@ export function ProfileScreen({
           </article>
         </section>
 
-        {/* Section 5: Achievements Row (Auto-unlocked dynamically) */}
+        {/* Section 5: Achievements */}
         <section aria-labelledby="ach-heading" className="relative z-10 flex flex-col gap-2">
           <div className="flex items-center justify-between">
             <h2
@@ -510,56 +512,77 @@ export function ProfileScreen({
             >
               Achievements
             </h2>
-            <button
-              type="button"
-              onClick={() => showToast('Achievements gallery coming soon!')}
-              className="min-h-[44px] px-2 inline-flex items-center font-home-body text-[13px] font-semibold text-[#4EDEA3] hover:underline cursor-pointer"
-            >
-              View all
-            </button>
+            {ACHIEVEMENTS_ENABLED && (
+              <button
+                type="button"
+                onClick={() => showToast('Achievements gallery coming soon!')}
+                className="min-h-[44px] px-2 inline-flex items-center font-home-body text-[13px] font-semibold text-[#4EDEA3] hover:underline cursor-pointer"
+              >
+                View all
+              </button>
+            )}
           </div>
 
-          <div className="flex items-start gap-2.5 overflow-x-auto pb-1 no-scrollbar">
-            {achievements.map((ach) => (
-              <button
-                key={ach.id}
-                type="button"
-                data-testid={`profile-achievement-${ach.id}`}
-                data-unlocked={ach.unlocked ? 'true' : 'false'}
-                onClick={() =>
-                  showToast(
-                    ach.unlocked
-                      ? `${ach.name} — Unlocked (+${ach.rewardCoins} Coins)`
-                      : `${ach.name} — ${ach.description}`
-                  )
-                }
-                className="shrink-0 flex flex-col items-center gap-1 w-[68px] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3] rounded-lg"
-              >
-                <div
-                  className={`w-12 h-12 rounded-full border flex items-center justify-center transition-transform active:scale-95 ${
-                    ach.unlocked
-                      ? ach.accent === 'amber'
-                        ? 'bg-[#F59E0B]/20 border-[#FFB95F]/70 text-[#FFB95F] shadow-md shadow-[#F59E0B]/20'
-                        : 'bg-[#10B981]/20 border-[#4EDEA3]/70 text-[#4EDEA3] shadow-md shadow-[#10B981]/20'
-                      : 'bg-[#2D3449] border-[#283044] text-[#6F778E]'
-                  }`}
+          {ACHIEVEMENTS_ENABLED ? (
+            <div className="flex items-start gap-2.5 overflow-x-auto pb-1 no-scrollbar">
+              {achievements.map((ach) => (
+                <button
+                  key={ach.id}
+                  type="button"
+                  data-testid={`profile-achievement-${ach.id}`}
+                  data-unlocked={ach.unlocked ? 'true' : 'false'}
+                  onClick={() =>
+                    showToast(
+                      ach.unlocked
+                        ? `${ach.name} — Unlocked (+${ach.rewardCoins} Coins)`
+                        : `${ach.name} — ${ach.description}`
+                    )
+                  }
+                  className="shrink-0 flex flex-col items-center gap-1 w-[68px] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3] rounded-lg"
                 >
-                  {ach.unlocked ? (
-                    renderProfileAchievementIcon(ach.icon)
-                  ) : (
-                    <Lock className="w-4 h-4 text-[#6F778E]" aria-hidden="true" />
-                  )}
-                </div>
-                <span
-                  className={`font-home-body text-[11px] leading-[13px] font-semibold text-center w-full line-clamp-2 ${
-                    ach.unlocked ? 'text-[#EEF0FF]' : 'text-[#6F778E]'
-                  }`}
-                >
-                  {ach.name}
+                  <div
+                    className={`w-12 h-12 rounded-full border flex items-center justify-center transition-transform active:scale-95 ${
+                      ach.unlocked
+                        ? ach.accent === 'amber'
+                          ? 'bg-[#F59E0B]/20 border-[#FFB95F]/70 text-[#FFB95F] shadow-md shadow-[#F59E0B]/20'
+                          : 'bg-[#10B981]/20 border-[#4EDEA3]/70 text-[#4EDEA3] shadow-md shadow-[#10B981]/20'
+                        : 'bg-[#2D3449] border-[#283044] text-[#6F778E]'
+                    }`}
+                  >
+                    {ach.unlocked ? (
+                      renderProfileAchievementIcon(ach.icon)
+                    ) : (
+                      <Lock className="w-4 h-4 text-[#6F778E]" aria-hidden="true" />
+                    )}
+                  </div>
+                  <span
+                    className={`font-home-body text-[11px] leading-[13px] font-semibold text-center w-full line-clamp-2 ${
+                      ach.unlocked ? 'text-[#EEF0FF]' : 'text-[#6F778E]'
+                    }`}
+                  >
+                    {ach.name}
+                  </span>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <div
+              data-testid="profile-achievements-coming-soon"
+              className="p-4 rounded-xl bg-[#131B2E]/90 border border-[#283044] flex items-center gap-3"
+            >
+              <div className="w-11 h-11 rounded-full bg-[#222A3D] border border-[#283044] flex items-center justify-center shrink-0 text-[#FFB95F]">
+                <Award className="w-5 h-5" aria-hidden="true" />
+              </div>
+              <div className="flex flex-col gap-0.5 min-w-0">
+                <span className="font-home-headline text-[14px] leading-[20px] font-bold text-[#EEF0FF]">
+                  Coming Soon
                 </span>
-              </button>
-            ))}
-          </div>
+                <span className="font-home-body text-[12px] leading-[17px] text-[#A3ABC4]">
+                  Achievements and milestone rewards are on the way.
+                </span>
+              </div>
+            </div>
+          )}
         </section>
 
         {/* Section 6: Past Scores Shortcut + Last 3 Results (Strictly Hiding Target Words) */}
