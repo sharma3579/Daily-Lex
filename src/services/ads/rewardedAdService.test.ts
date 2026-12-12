@@ -8,10 +8,10 @@ import {
   getPlacementMessage,
 } from './rewardedAdService';
 
-test('ADS_CONFIG holds centralized Monetag zone 12472142 and 10s timeout', () => {
+test('ADS_CONFIG holds centralized Monetag zone 12472142 and 15s timeout', () => {
   assert.equal(ADS_CONFIG.monetagZoneId, '12472142');
   assert.equal(ADS_CONFIG.monetagSdkGlobalFn, 'show_12472142');
-  assert.equal(ADS_CONFIG.loadTimeoutMs, 10_000);
+  assert.equal(ADS_CONFIG.loadTimeoutMs, 15_000);
 });
 
 test('classifyMonetagSdkResolution rewards only valued/completed resolutions', () => {

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { AlertCircle, Lightbulb, Loader2, X } from 'lucide-react';
+import { AlertCircle, Lightbulb, Loader2, RotateCw, X } from 'lucide-react';
 import { HINT_COST, PRACTICE_MAX_HINTS } from '../game/lexEngine';
 import {
   PRACTICE_HINT_MODAL_TIMING,
@@ -226,12 +226,24 @@ export function PracticeHintChoiceModal({
           <div
             role="status"
             data-testid="practice-hint-ad-notice"
-            className="flex items-start gap-2.5 px-3.5 py-2.5 rounded-[12px] bg-[#F87171]/10 border border-[#F87171]/35 text-[#FFB4AB]"
+            className="flex flex-col gap-2.5 p-3.5 rounded-[14px] bg-[#F87171]/10 border border-[#F87171]/35 text-[#FFB4AB]"
           >
-            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-[#FFB4AB]" aria-hidden="true" />
-            <p className="font-home-body text-[12px] leading-[17px] font-medium text-pretty">
-              {adNotice}
-            </p>
+            <div className="flex items-start gap-2.5">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-[#FFB4AB]" aria-hidden="true" />
+              <p className="font-home-body text-[12px] leading-[17px] font-medium text-pretty">
+                {adNotice}
+              </p>
+            </div>
+            <button
+              type="button"
+              data-testid="practice-hint-retry-ad-btn"
+              disabled={isBusy}
+              onClick={() => void handleWatchAdClick()}
+              className="self-end inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3.5 py-1.5 rounded-[10px] bg-[#222A3D] hover:bg-[#2D3449] active:scale-95 text-[#FFB95F] border border-[#FFB95F]/30 font-home-body text-[12px] font-bold cursor-pointer transition-transform duration-150 disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3]"
+            >
+              <RotateCw className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>Retry Ad</span>
+            </button>
           </div>
         )}
 

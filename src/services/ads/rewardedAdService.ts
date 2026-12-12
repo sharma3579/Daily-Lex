@@ -23,12 +23,12 @@ const PLACEMENT_MESSAGES: Record<
   { skipped: string; failed: string }
 > = {
   daily_reward_double: {
-    skipped: 'Ad closed early — watch the full ad for 2x coins, or claim 1x.',
-    failed: 'Ad unavailable right now. Try again or claim 1x coins.',
+    skipped: 'Ad was closed early. Watch the full ad to earn 2x coins, or claim 1x.',
+    failed: 'Ad not available, please try again.',
   },
   practice_free_hint: {
-    skipped: 'Ad closed early — watch the full ad for a free hint, or use coins.',
-    failed: 'Ad unavailable right now. Try again or use 75 coins.',
+    skipped: 'Ad was closed early. Watch the full ad for a free hint, or use coins.',
+    failed: 'Ad not available, please try again.',
   },
 };
 
@@ -41,8 +41,8 @@ export function getPlacementMessage(
 
 /**
  * Classifies a resolved Monetag SDK return value.
- * Monetag's Rewarded Interstitial may resolve void (completed) or resolve an object
- * carrying `reward_event_type` (`'valued'` vs `'non_valued'`) and/or `done`.
+ * Monetag Rewarded Interstitial resolves when finished. If it returns an object
+ * carrying `reward_event_type` (`'valued'` vs `'non_valued'`) or `done`, inspect it.
  */
 export function classifyMonetagSdkResolution(
   rawResult: unknown
@@ -105,6 +105,7 @@ export function classifyMonetagSdkError(err: unknown): 'skipped' | 'failed' {
 
 let sdkLoadState: SdkLoadState = 'idle';
 let sdkLoadPromise: Promise<boolean> | null = null;
+let loggedSdkReady = false;
 
 function isMonetagFnReady(): boolean {
   if (typeof window === 'undefined') return false;
@@ -115,8 +116,9 @@ function isMonetagFnReady(): boolean {
 }
 
 /**
- * Injects the Monetag TMA SDK script once at app startup.
- * Safe to call repeatedly; idempotent across re-renders and StrictMode.
+ * Verifies or loads the Monetag TMA SDK script.
+ * The script tag is included in index.html; this helper guarantees readiness
+ * and logs the SDK loaded status to the browser console.
  */
 export function ensureMonetagSdkLoaded(): Promise<boolean> {
   if (typeof document === 'undefined' || typeof window === 'undefined') {
@@ -124,6 +126,12 @@ export function ensureMonetagSdkLoaded(): Promise<boolean> {
   }
   if (isMonetagFnReady()) {
     sdkLoadState = 'loaded';
+    if (!loggedSdkReady) {
+      loggedSdkReady = true;
+      console.log(
+        `[DailyLex Ads] Monetag SDK loaded (zone: ${ADS_CONFIG.monetagZoneId})`
+      );
+    }
     return Promise.resolve(true);
   }
   if (sdkLoadState === 'error') {
@@ -133,20 +141,14 @@ export function ensureMonetagSdkLoaded(): Promise<boolean> {
     return sdkLoadPromise;
   }
 
-  const existing = document.getElementById(
-    ADS_CONFIG.sdkScriptElementId
-  ) as HTMLScriptElement | null;
-
-  if (existing) {
-    if (existing.dataset.monetagStatus === 'loaded' || isMonetagFnReady()) {
-      sdkLoadState = 'loaded';
-      return Promise.resolve(true);
-    }
-    if (existing.dataset.monetagStatus === 'error') {
-      sdkLoadState = 'error';
-      return Promise.resolve(false);
-    }
-  }
+  // Look for static script tag in index.html or injected element
+  const existing =
+    (document.querySelector(
+      `script[src*="libtl.com/sdk.js"]`
+    ) as HTMLScriptElement | null) ||
+    (document.getElementById(
+      ADS_CONFIG.sdkScriptElementId
+    ) as HTMLScriptElement | null);
 
   sdkLoadState = 'loading';
   sdkLoadPromise = new Promise<boolean>((resolve) => {
@@ -166,14 +168,55 @@ export function ensureMonetagSdkLoaded(): Promise<boolean> {
     const finish = (ok: boolean) => {
       scriptEl.dataset.monetagStatus = ok ? 'loaded' : 'error';
       sdkLoadState = ok ? 'loaded' : 'error';
+      if (ok) {
+        if (!loggedSdkReady) {
+          loggedSdkReady = true;
+          console.log(
+            `[DailyLex Ads] Monetag SDK loaded (zone: ${ADS_CONFIG.monetagZoneId})`
+          );
+        }
+      } else {
+        console.warn(
+          `[DailyLex Ads] Monetag SDK failed to load (zone: ${ADS_CONFIG.monetagZoneId})`
+        );
+      }
       resolve(ok);
     };
 
-    const onLoad = () => finish(true);
+    if (isMonetagFnReady()) {
+      finish(true);
+      return;
+    }
+
+    const onLoad = () => {
+      // In some environments, the function appears a tick after script executes
+      if (isMonetagFnReady()) {
+        finish(true);
+      } else {
+        setTimeout(() => {
+          finish(isMonetagFnReady());
+        }, 100);
+      }
+    };
     const onError = () => finish(false);
 
     scriptEl.addEventListener('load', onLoad, { once: true });
     scriptEl.addEventListener('error', onError, { once: true });
+
+    // Poll briefly in case load event fired before listener attached
+    const pollId = setInterval(() => {
+      if (isMonetagFnReady()) {
+        clearInterval(pollId);
+        finish(true);
+      }
+    }, 150);
+
+    setTimeout(() => {
+      clearInterval(pollId);
+      if (sdkLoadState === 'loading') {
+        finish(isMonetagFnReady());
+      }
+    }, ADS_CONFIG.loadTimeoutMs);
   });
 
   return sdkLoadPromise;
@@ -184,7 +227,6 @@ export interface RewardedAdControllerDeps {
   ensureSdkLoaded: () => Promise<boolean>;
   hasActiveAdPresentation: (baselineCount: number) => boolean;
   getOverlayBaselineCount: () => number;
-  getDevSimulatedOutcome?: () => RewardedAdOutcomeStatus | null;
   loadTimeoutMs?: number;
   playbackSafetyTimeoutMs?: number;
 }
@@ -218,26 +260,6 @@ function hasDefaultActiveAdPresentation(baselineCount: number): boolean {
   return currentCount > baselineCount;
 }
 
-/**
- * Strictly DEV-only optional simulation query hook (`?dev_ad=complete|skip|fail`).
- * Vite compiles `import.meta.env.DEV` to `false` in production builds so this is never shipped.
- */
-function getDevOnlySimulatedOutcome(): RewardedAdOutcomeStatus | null {
-  if (typeof import.meta.env === 'undefined' || !import.meta.env.DEV) {
-    return null;
-  }
-  if (typeof window === 'undefined') return null;
-  try {
-    const param = new URLSearchParams(window.location.search).get('dev_ad');
-    if (param === 'complete') return 'completed';
-    if (param === 'skip') return 'skipped';
-    if (param === 'fail') return 'failed';
-  } catch {
-    return null;
-  }
-  return null;
-}
-
 export function createRewardedAdController(deps: RewardedAdControllerDeps) {
   let activeAdPromise: Promise<RewardedAdResult> | null = null;
 
@@ -246,22 +268,18 @@ export function createRewardedAdController(deps: RewardedAdControllerDeps) {
     options?: ShowRewardedAdOptions
   ): Promise<RewardedAdResult> {
     if (activeAdPromise) {
+      console.warn(
+        `[DailyLex Ads] Ad requested while an ad is already loading for placement: ${placement}`
+      );
       return {
         status: 'failed',
         message: 'An ad is already loading. Please wait.',
       };
     }
 
-    const run = async (): Promise<RewardedAdResult> => {
-      const devSim = deps.getDevSimulatedOutcome?.() ?? null;
-      if (devSim) {
-        if (devSim === 'completed') return { status: 'completed' };
-        return {
-          status: devSim,
-          message: getPlacementMessage(placement, devSim),
-        };
-      }
+    console.log(`[DailyLex Ads] Ad requested for placement: ${placement}`);
 
+    const run = async (): Promise<RewardedAdResult> => {
       const loadTimeoutMs =
         options?.timeoutMs ?? deps.loadTimeoutMs ?? ADS_CONFIG.loadTimeoutMs;
       const playbackSafetyTimeoutMs = Math.max(
@@ -278,18 +296,26 @@ export function createRewardedAdController(deps: RewardedAdControllerDeps) {
           }),
         ]);
         if (!sdkLoaded) {
+          const failMsg = getPlacementMessage(placement, 'failed');
+          console.warn(
+            `[DailyLex Ads] Ad error for placement: ${placement} - Monetag SDK unavailable`
+          );
           return {
             status: 'failed',
-            message: getPlacementMessage(placement, 'failed'),
+            message: failMsg,
           };
         }
         showFn = deps.getShowFn();
       }
 
       if (!showFn) {
+        const failMsg = getPlacementMessage(placement, 'failed');
+        console.warn(
+          `[DailyLex Ads] Ad error for placement: ${placement} - ${ADS_CONFIG.monetagSdkGlobalFn} not found on window`
+        );
         return {
           status: 'failed',
-          message: getPlacementMessage(placement, 'failed'),
+          message: failMsg,
         };
       }
 
@@ -300,30 +326,47 @@ export function createRewardedAdController(deps: RewardedAdControllerDeps) {
         let loadTimer: ReturnType<typeof setTimeout> | null = null;
         let playbackTimer: ReturnType<typeof setTimeout> | null = null;
 
-        const settle = (result: RewardedAdResult) => {
+        const settle = (result: RewardedAdResult, reason?: string) => {
           if (settled) return;
           settled = true;
           if (loadTimer !== null) clearTimeout(loadTimer);
           if (playbackTimer !== null) clearTimeout(playbackTimer);
+
+          if (result.status === 'completed') {
+            console.log(
+              `[DailyLex Ads] Ad completed successfully for placement: ${placement}`
+            );
+          } else {
+            console.warn(
+              `[DailyLex Ads] Ad error for placement: ${placement} - ${
+                reason || result.message
+              }`
+            );
+          }
           resolve(result);
         };
 
-        // Ensure player is never stuck loading forever if SDK hangs without opening an ad.
-        // If an ad overlay / visibility switch IS detected, allow playback up to safety cap.
+        // 15s connection / load timeout guard
         loadTimer = setTimeout(() => {
           if (!deps.hasActiveAdPresentation(baselineCount)) {
-            settle({
-              status: 'failed',
-              message: getPlacementMessage(placement, 'failed'),
-            });
+            settle(
+              {
+                status: 'failed',
+                message: getPlacementMessage(placement, 'failed'),
+              },
+              'Ad preload timed out after 15s'
+            );
           }
         }, loadTimeoutMs);
 
         playbackTimer = setTimeout(() => {
-          settle({
-            status: 'failed',
-            message: getPlacementMessage(placement, 'failed'),
-          });
+          settle(
+            {
+              status: 'failed',
+              message: getPlacementMessage(placement, 'failed'),
+            },
+            'Ad playback safety limit reached'
+          );
         }, playbackSafetyTimeoutMs);
 
         try {
@@ -334,25 +377,38 @@ export function createRewardedAdController(deps: RewardedAdControllerDeps) {
               if (outcome === 'completed') {
                 settle({ status: 'completed' });
               } else {
-                settle({
-                  status: 'skipped',
-                  message: getPlacementMessage(placement, 'skipped'),
-                });
+                settle(
+                  {
+                    status: 'skipped',
+                    message: getPlacementMessage(placement, 'skipped'),
+                  },
+                  'User closed ad early (non_valued outcome)'
+                );
               }
             })
             .catch((err: unknown) => {
               const kind = classifyMonetagSdkError(err);
-              settle({
-                status: kind,
-                message: getPlacementMessage(placement, kind),
-              });
+              const errMsg =
+                err instanceof Error ? err.message : String(err || 'Unknown error');
+              settle(
+                {
+                  status: kind,
+                  message: getPlacementMessage(placement, kind),
+                },
+                errMsg
+              );
             });
         } catch (err) {
           const kind = classifyMonetagSdkError(err);
-          settle({
-            status: kind,
-            message: getPlacementMessage(placement, kind),
-          });
+          const errMsg =
+            err instanceof Error ? err.message : String(err || 'Invocation error');
+          settle(
+            {
+              status: kind,
+              message: getPlacementMessage(placement, kind),
+            },
+            errMsg
+          );
         }
       });
     };
@@ -370,7 +426,6 @@ export const showRewardedAd = createRewardedAdController({
   ensureSdkLoaded: ensureMonetagSdkLoaded,
   hasActiveAdPresentation: hasDefaultActiveAdPresentation,
   getOverlayBaselineCount: getDefaultOverlayBaselineCount,
-  getDevSimulatedOutcome: getDevOnlySimulatedOutcome,
   loadTimeoutMs: ADS_CONFIG.loadTimeoutMs,
   playbackSafetyTimeoutMs: ADS_CONFIG.playbackSafetyTimeoutMs,
 });

@@ -7,8 +7,8 @@ export const ADS_CONFIG = {
   monetagSdkGlobalFn: 'show_12472142',
   monetagSdkUrl: 'https://libtl.com/sdk.js',
   sdkScriptElementId: 'monetag-tma-sdk',
-  /** Max wait while loading the SDK script or awaiting ad fill before timing out */
-  loadTimeoutMs: 10_000,
+  /** Max wait while loading the SDK script or awaiting ad fill before timing out (15s for mobile) */
+  loadTimeoutMs: 15_000,
   /** Generous outer cap once a live ad overlay is visible on screen */
   playbackSafetyTimeoutMs: 90_000,
   placements: {
