@@ -19,7 +19,6 @@ function createBaseInput(overrides: Partial<PopupQueueStateInput> = {}): PopupQu
     showHelp: false,
     showDailyHintConfirm: false,
     showPracticeHintModal: false,
-    showPracticeAd: false,
     hasInsufficientCoins: false,
     saveFailedModalOpen: false,
     ...overrides,
@@ -143,7 +142,6 @@ test('canDequeueNextAchievement waits for streak, level-up, rank-up, and blockin
     { showHelp: true },
     { showDailyHintConfirm: true },
     { showPracticeHintModal: true },
-    { showPracticeAd: true },
     { hasInsufficientCoins: true },
     { saveFailedModalOpen: true },
   ] satisfies Partial<PopupQueueStateInput>[]) {

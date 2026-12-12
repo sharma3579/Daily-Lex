@@ -12,7 +12,6 @@ export interface PopupQueueStateInput {
   showHelp: boolean;
   showDailyHintConfirm: boolean;
   showPracticeHintModal: boolean;
-  showPracticeAd: boolean;
   hasInsufficientCoins: boolean;
   saveFailedModalOpen: boolean;
 }
@@ -37,7 +36,6 @@ export function resolveActiveNotificationPopup(
     input.showHelp ||
     input.showDailyHintConfirm ||
     input.showPracticeHintModal ||
-    input.showPracticeAd ||
     input.hasInsufficientCoins
   ) {
     return null;
@@ -78,7 +76,6 @@ export function canDequeueNextAchievement(input: PopupQueueStateInput): boolean 
     input.showHelp ||
     input.showDailyHintConfirm ||
     input.showPracticeHintModal ||
-    input.showPracticeAd ||
     input.hasInsufficientCoins ||
     input.saveFailedModalOpen
   ) {

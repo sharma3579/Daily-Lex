@@ -1,14 +1,15 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { CheckCircle2, X } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Loader2, X } from 'lucide-react';
 import { DailyRewardDay } from '../game/dailyRewardConfig';
 import { CoinIcon } from './CoinIcon';
+import { ADS_CONFIG } from '../config/ads';
+import { showRewardedAd } from '../services/ads/rewardedAdService';
 
 interface DailyRewardModalProps {
   activeDay?: DailyRewardDay;
   completedDays?: readonly DailyRewardDay[];
   dayCoins: number;
   doubleCoins: number;
-  adDurationSeconds?: number;
   onClaim: (options: {
     day: DailyRewardDay;
     coinsAwarded: number;
@@ -38,130 +39,28 @@ function AmberPlayCircleIcon({ className }: { className?: string }) {
   );
 }
 
-function DailyRewardAdCountdown({
-  doubleCoins,
-  durationSeconds,
-  onComplete,
-  onCancel,
-}: {
-  doubleCoins: number;
-  durationSeconds: number;
-  onComplete: () => void;
-  onCancel: () => void;
-}) {
-  const [secondsLeft, setSecondsLeft] = useState(durationSeconds);
-  const completedRef = useRef(false);
-
-  useEffect(() => {
-    if (secondsLeft <= 0) {
-      if (!completedRef.current) {
-        completedRef.current = true;
-        onComplete();
-      }
-      return;
-    }
-    const timer = window.setTimeout(() => {
-      setSecondsLeft((prev) => prev - 1);
-    }, 1000);
-    return () => window.clearTimeout(timer);
-  }, [secondsLeft, onComplete]);
-
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onCancel();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onCancel]);
-
-  const elapsed = Math.max(0, durationSeconds - secondsLeft);
-  const progressPct = Math.min(100, Math.round((elapsed / durationSeconds) * 100));
-
-  return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="daily-reward-ad-title"
-      data-testid="daily-reward-ad-modal"
-      className="fixed inset-0 z-[56] flex items-center justify-center p-4 bg-[#060E20]/85 backdrop-blur-md"
-    >
-      <div className="animate-modal-in w-full max-w-[360px] rounded-[24px] bg-[#131B2E] border border-[#283044] p-5 shadow-2xl shadow-black/70 text-[#EEF0FF]">
-        <div className="flex items-center justify-between gap-2">
-          <span className="font-home-mono text-[11px] font-semibold uppercase tracking-wider text-[#A3ABC4]">
-            Sponsored Preview
-          </span>
-          <span
-            data-testid="daily-reward-ad-countdown"
-            className="px-2.5 py-1 rounded-full bg-[#222A3D] border border-[#283044] font-home-mono text-[12px] font-bold text-[#4EDEA3] tabular-nums"
-          >
-            {secondsLeft}s
-          </span>
-        </div>
-
-        <div className="mt-4 p-5 rounded-[18px] bg-[#171F33] border border-[#283044] flex flex-col items-center text-center gap-2.5">
-          <div className="grid grid-cols-2 gap-1 p-1.5 rounded-[12px] bg-[#222A3D] border border-[#283044]">
-            <span className="w-3.5 h-3.5 rounded-[4px] bg-[#10B981]" />
-            <span className="w-3.5 h-3.5 rounded-[4px] bg-[#F59E0B]" />
-            <span className="w-3.5 h-3.5 rounded-[4px] bg-[#2D3449]" />
-            <span className="w-3.5 h-3.5 rounded-[4px] bg-[#4EDEA3]" />
-          </div>
-          <h2
-            id="daily-reward-ad-title"
-            className="font-home-display text-[17px] font-bold text-[#EEF0FF]"
-          >
-            DailyLex Ad Placeholder
-          </h2>
-          <p className="font-home-body text-[13px] leading-[18px] text-[#A3ABC4]">
-            Your{' '}
-            <span className="font-home-mono font-bold text-[#FFB95F] tabular-nums">
-              +{doubleCoins}
-            </span>{' '}
-            coin bonus will unlock automatically in{' '}
-            <span className="font-home-mono font-bold text-[#4EDEA3] tabular-nums">
-              {secondsLeft}s
-            </span>
-            .
-          </p>
-        </div>
-
-        <div className="mt-4 w-full h-2 rounded-full bg-[#222A3D] overflow-hidden">
-          <div
-            className="h-full rounded-full bg-[#10B981] transition-[width] duration-700 ease-out"
-            style={{ width: `${Math.max(10, progressPct)}%` }}
-          />
-        </div>
-
-        <button
-          type="button"
-          data-testid="daily-reward-ad-cancel"
-          onClick={onCancel}
-          className="mt-4 w-full min-h-[44px] rounded-[14px] bg-[#222A3D] hover:bg-[#2D3449] border border-[#283044] text-[#A3ABC4] hover:text-[#EEF0FF] font-home-body text-[13px] font-semibold cursor-pointer transition-colors"
-        >
-          Cancel (No Bonus)
-        </button>
-      </div>
-    </div>
-  );
-}
-
 export function DailyRewardModal({
   activeDay = 1,
   dayCoins,
   doubleCoins,
-  adDurationSeconds = 3,
   onClaim,
   onCompleteClose,
   onDismiss,
 }: DailyRewardModalProps) {
-  const [isWatchingAd, setIsWatchingAd] = useState(false);
+  const [isLoadingAd, setIsLoadingAd] = useState(false);
+  const [adNotice, setAdNotice] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [justClaimed, setJustClaimed] = useState(false);
   const closeTimerRef = useRef<number | null>(null);
+  const mountedRef = useRef(true);
+  const adInFlightRef = useRef(false);
+
+  const isBusy = isSubmitting || justClaimed || isLoadingAd;
 
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
       if (closeTimerRef.current !== null) {
         window.clearTimeout(closeTimerRef.current);
       }
@@ -169,19 +68,19 @@ export function DailyRewardModal({
   }, []);
 
   useEffect(() => {
-    if (isWatchingAd) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !isSubmitting && !justClaimed) {
+      if (e.key === 'Escape' && !isBusy) {
         onDismiss();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isWatchingAd, isSubmitting, justClaimed, onDismiss]);
+  }, [isBusy, onDismiss]);
 
   const executeClaim = useCallback(
     async (doubled: boolean) => {
-      if (isSubmitting || justClaimed) return;
+      if (isSubmitting || justClaimed || isLoadingAd) return;
+      setAdNotice(null);
       setIsSubmitting(true);
       try {
         const coinsAwarded = doubled ? doubleCoins : dayCoins;
@@ -190,6 +89,7 @@ export function DailyRewardModal({
           coinsAwarded,
           doubled,
         });
+        if (!mountedRef.current) return;
         if (!ok) {
           setIsSubmitting(false);
           return;
@@ -199,31 +99,55 @@ export function DailyRewardModal({
           onCompleteClose();
         }, 550);
       } catch {
+        if (!mountedRef.current) return;
         setIsSubmitting(false);
       }
     },
-    [isSubmitting, justClaimed, doubleCoins, dayCoins, onClaim, activeDay, onCompleteClose]
+    [isSubmitting, justClaimed, isLoadingAd, doubleCoins, dayCoins, onClaim, activeDay, onCompleteClose]
   );
 
-  const handleAdComplete = useCallback(() => {
-    setIsWatchingAd(false);
-    void executeClaim(true);
-  }, [executeClaim]);
+  const handleWatchAdToDouble = useCallback(async () => {
+    if (isBusy || adInFlightRef.current) return;
+    adInFlightRef.current = true;
+    setAdNotice(null);
+    setIsLoadingAd(true);
+    try {
+      const result = await showRewardedAd(ADS_CONFIG.placements.dailyRewardDouble);
+      if (!mountedRef.current) return;
+      setIsLoadingAd(false);
+      adInFlightRef.current = false;
 
-  const handleAdCancel = useCallback(() => {
-    setIsWatchingAd(false);
-  }, []);
-
-  if (isWatchingAd) {
-    return (
-      <DailyRewardAdCountdown
-        doubleCoins={doubleCoins}
-        durationSeconds={adDurationSeconds}
-        onComplete={handleAdComplete}
-        onCancel={handleAdCancel}
-      />
-    );
-  }
+      if (result.status === 'completed') {
+        setIsSubmitting(true);
+        try {
+          const ok = await onClaim({
+            day: activeDay,
+            coinsAwarded: doubleCoins,
+            doubled: true,
+          });
+          if (!mountedRef.current) return;
+          if (!ok) {
+            setIsSubmitting(false);
+            return;
+          }
+          setJustClaimed(true);
+          closeTimerRef.current = window.setTimeout(() => {
+            onCompleteClose();
+          }, 550);
+        } catch {
+          if (!mountedRef.current) return;
+          setIsSubmitting(false);
+        }
+      } else {
+        setAdNotice(result.message);
+      }
+    } catch {
+      if (!mountedRef.current) return;
+      adInFlightRef.current = false;
+      setIsLoadingAd(false);
+      setAdNotice('Ad unavailable right now. Try again or claim 1x coins.');
+    }
+  }, [isBusy, onClaim, activeDay, doubleCoins, onCompleteClose]);
 
   return (
     <div
@@ -232,7 +156,7 @@ export function DailyRewardModal({
       aria-labelledby="daily-reward-title"
       data-testid="daily-reward-modal"
       onClick={() => {
-        if (!isSubmitting && !justClaimed) {
+        if (!isBusy) {
           onDismiss();
         }
       }}
@@ -246,10 +170,10 @@ export function DailyRewardModal({
         <button
           type="button"
           data-testid="daily-reward-close"
-          disabled={isSubmitting || justClaimed}
+          disabled={isBusy}
           onClick={onDismiss}
           aria-label="Close Daily Reward"
-          className="absolute top-3 right-3 z-20 inline-flex items-center justify-center w-11 h-11 rounded-full bg-[#222A3D]/80 text-[#A3ABC4] border border-[#283044] hover:text-[#EEF0FF] hover:bg-[#2D3449] active:scale-95 transition-transform duration-150 cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3]"
+          className="absolute top-3 right-3 z-20 inline-flex items-center justify-center w-11 h-11 rounded-full bg-[#222A3D]/80 text-[#A3ABC4] border border-[#283044] hover:text-[#EEF0FF] hover:bg-[#2D3449] active:scale-95 transition-transform duration-150 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3]"
         >
           <X className="w-5 h-5" aria-hidden="true" />
         </button>
@@ -286,14 +210,27 @@ export function DailyRewardModal({
           </div>
         </div>
 
+        {adNotice && (
+          <div
+            role="status"
+            data-testid="daily-reward-ad-notice"
+            className="flex items-start gap-2.5 px-3.5 py-2.5 rounded-[12px] bg-[#F87171]/10 border border-[#F87171]/35 text-[#FFB4AB]"
+          >
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-[#FFB4AB]" aria-hidden="true" />
+            <p className="font-home-body text-[12px] leading-[17px] font-medium text-pretty">
+              {adNotice}
+            </p>
+          </div>
+        )}
+
         {/* Actions */}
         <div className="flex flex-col gap-2.5 pt-1">
           <button
             type="button"
             data-testid="daily-reward-claim-btn"
-            disabled={isSubmitting || justClaimed}
+            disabled={isBusy}
             onClick={() => void executeClaim(false)}
-            className="w-full inline-flex items-center justify-center gap-2 min-h-[52px] px-6 py-3 rounded-[12px] bg-[#10B981] text-[#002113] font-home-display text-[16px] leading-[22px] font-bold shadow-lg shadow-[#10B981]/25 border border-[#4EDEA3]/40 hover:bg-[#4EDEA3] active:scale-95 transition-transform duration-150 cursor-pointer disabled:opacity-80 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3]"
+            className="w-full inline-flex items-center justify-center gap-2 min-h-[52px] px-6 py-3 rounded-[12px] bg-[#10B981] text-[#002113] font-home-display text-[16px] leading-[22px] font-bold shadow-lg shadow-[#10B981]/25 border border-[#4EDEA3]/40 hover:bg-[#4EDEA3] active:scale-95 transition-transform duration-150 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3]"
           >
             {justClaimed ? (
               <>
@@ -308,12 +245,21 @@ export function DailyRewardModal({
           <button
             type="button"
             data-testid="daily-reward-watch-ad-btn"
-            disabled={isSubmitting || justClaimed}
-            onClick={() => setIsWatchingAd(true)}
+            disabled={isBusy}
+            onClick={() => void handleWatchAdToDouble()}
             className="w-full inline-flex items-center justify-center gap-2 min-h-[48px] px-5 py-3 rounded-[12px] bg-[#222A3D]/80 text-[#EEF0FF] font-home-body text-[15px] leading-[20px] font-semibold border border-[#283044] hover:bg-[#2D3449] active:scale-95 transition-transform duration-150 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3]"
           >
-            <AmberPlayCircleIcon className="w-[18px] h-[18px] text-[#FFB95F]" />
-            <span>Watch ad to double (+{doubleCoins})</span>
+            {isLoadingAd ? (
+              <>
+                <Loader2 className="w-[18px] h-[18px] text-[#FFB95F] animate-spin shrink-0" aria-hidden="true" />
+                <span>Loading ad...</span>
+              </>
+            ) : (
+              <>
+                <AmberPlayCircleIcon className="w-[18px] h-[18px] text-[#FFB95F] shrink-0" />
+                <span>Watch ad to double (+{doubleCoins})</span>
+              </>
+            )}
           </button>
 
           <p className="text-center font-home-body text-[12px] leading-[16px] font-medium text-[#A3ABC4]">

@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Lightbulb, X } from 'lucide-react';
+import { AlertCircle, Lightbulb, Loader2, X } from 'lucide-react';
 import { HINT_COST, PRACTICE_MAX_HINTS } from '../game/lexEngine';
 import {
   PRACTICE_HINT_MODAL_TIMING,
   getPracticeHintSummary,
 } from '../game/practiceHintConfig';
-import { REWARDED_AD_CONFIG } from '../services/ads/rewardedAdService';
+import { ADS_CONFIG } from '../config/ads';
+import { showRewardedAd } from '../services/ads/rewardedAdService';
 
 function PlayCircleFilledIcon({ className }: { className?: string }) {
   return (
@@ -23,7 +24,7 @@ interface PracticeHintChoiceModalProps {
   maxHints?: number;
   isTopModal?: boolean;
   onSpendCoins: () => Promise<boolean> | boolean;
-  onWatchAd: () => void;
+  onGrantAdHint: () => Promise<boolean> | boolean;
   onClose: () => void;
   onInsufficientCoins?: () => void;
 }
@@ -35,24 +36,31 @@ export function PracticeHintChoiceModal({
   maxHints = PRACTICE_MAX_HINTS,
   isTopModal = true,
   onSpendCoins,
-  onWatchAd,
+  onGrantAdHint,
   onClose,
   onInsufficientCoins,
 }: PracticeHintChoiceModalProps) {
   const [isClosing, setIsClosing] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isLoadingAd, setIsLoadingAd] = useState(false);
+  const [adNotice, setAdNotice] = useState<string | null>(null);
 
   const isClosingRef = useRef(false);
   const inFlightRef = useRef(false);
+  const mountedRef = useRef(true);
   const closeTimerRef = useRef<number | null>(null);
   const onCloseRef = useRef(onClose);
+
+  const isBusy = isSubmitting || isLoadingAd || isClosing;
 
   useEffect(() => {
     onCloseRef.current = onClose;
   }, [onClose]);
 
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
       if (closeTimerRef.current !== null) {
         window.clearTimeout(closeTimerRef.current);
       }
@@ -85,9 +93,10 @@ export function PracticeHintChoiceModal({
   }, [beginClose, isTopModal]);
 
   const handleUseCoinsClick = useCallback(async () => {
-    if (isClosingRef.current || isSubmitting || inFlightRef.current) {
+    if (isClosingRef.current || isBusy || inFlightRef.current) {
       return;
     }
+    setAdNotice(null);
     if (!summary.canAfford) {
       if (onInsufficientCoins) {
         onInsufficientCoins();
@@ -98,6 +107,7 @@ export function PracticeHintChoiceModal({
     setIsSubmitting(true);
     try {
       const ok = await onSpendCoins();
+      if (!mountedRef.current) return;
       if (ok) {
         isClosingRef.current = true;
         setIsClosing(true);
@@ -110,24 +120,49 @@ export function PracticeHintChoiceModal({
         setIsSubmitting(false);
       }
     } catch {
+      if (!mountedRef.current) return;
       inFlightRef.current = false;
       setIsSubmitting(false);
     }
-  }, [summary.canAfford, isSubmitting, onSpendCoins, onInsufficientCoins]);
+  }, [summary.canAfford, isBusy, onSpendCoins, onInsufficientCoins]);
 
-  const handleWatchAdClick = useCallback(() => {
-    if (isClosingRef.current || isSubmitting || inFlightRef.current) {
+  const handleWatchAdClick = useCallback(async () => {
+    if (isClosingRef.current || isBusy || inFlightRef.current) {
       return;
     }
     inFlightRef.current = true;
-    isClosingRef.current = true;
-    setIsSubmitting(true);
-    setIsClosing(true);
-    closeTimerRef.current = window.setTimeout(() => {
-      closeTimerRef.current = null;
-      onWatchAd();
-    }, PRACTICE_HINT_MODAL_TIMING.closeFadeMs);
-  }, [isSubmitting, onWatchAd]);
+    setAdNotice(null);
+    setIsLoadingAd(true);
+    try {
+      const result = await showRewardedAd(ADS_CONFIG.placements.practiceFreeHint);
+      if (!mountedRef.current) return;
+
+      if (result.status === 'completed') {
+        const revealed = await onGrantAdHint();
+        if (!mountedRef.current) return;
+        setIsLoadingAd(false);
+        if (revealed) {
+          isClosingRef.current = true;
+          setIsClosing(true);
+          closeTimerRef.current = window.setTimeout(() => {
+            closeTimerRef.current = null;
+            onCloseRef.current();
+          }, PRACTICE_HINT_MODAL_TIMING.closeFadeMs);
+        } else {
+          inFlightRef.current = false;
+        }
+      } else {
+        inFlightRef.current = false;
+        setIsLoadingAd(false);
+        setAdNotice(result.message);
+      }
+    } catch {
+      if (!mountedRef.current) return;
+      inFlightRef.current = false;
+      setIsLoadingAd(false);
+      setAdNotice('Ad unavailable right now. Try again or use 75 coins.');
+    }
+  }, [isBusy, onGrantAdHint]);
 
   return (
     <div
@@ -150,10 +185,10 @@ export function PracticeHintChoiceModal({
         <button
           type="button"
           data-testid="practice-hint-close-btn"
-          disabled={isSubmitting || isClosing}
+          disabled={isBusy}
           onClick={() => beginClose()}
           aria-label="Close Hint Confirm"
-          className="absolute top-3 right-3 z-20 inline-flex items-center justify-center w-11 h-11 rounded-full bg-[#222A3D]/80 text-[#A3ABC4] border border-[#283044] hover:text-[#EEF0FF] hover:bg-[#2D3449] active:scale-95 transition-transform duration-150 cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3]"
+          className="absolute top-3 right-3 z-20 inline-flex items-center justify-center w-11 h-11 rounded-full bg-[#222A3D]/80 text-[#A3ABC4] border border-[#283044] hover:text-[#EEF0FF] hover:bg-[#2D3449] active:scale-95 transition-transform duration-150 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3]"
         >
           <X className="w-5 h-5" aria-hidden="true" />
         </button>
@@ -187,18 +222,31 @@ export function PracticeHintChoiceModal({
           </span>
         </div>
 
+        {adNotice && (
+          <div
+            role="status"
+            data-testid="practice-hint-ad-notice"
+            className="flex items-start gap-2.5 px-3.5 py-2.5 rounded-[12px] bg-[#F87171]/10 border border-[#F87171]/35 text-[#FFB4AB]"
+          >
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-[#FFB4AB]" aria-hidden="true" />
+            <p className="font-home-body text-[12px] leading-[17px] font-medium text-pretty">
+              {adNotice}
+            </p>
+          </div>
+        )}
+
         {/* Actions: Primary (Use 75 coins) + Secondary (Watch ad free) + Cancel text */}
         <div className="flex flex-col gap-2.5">
           <div className="flex flex-col gap-1.5">
             <button
               type="button"
               data-testid="practice-hint-coins"
-              disabled={isSubmitting || isClosing}
+              disabled={isBusy}
               onClick={() => void handleUseCoinsClick()}
               className={
                 summary.canAfford
                   ? 'w-full inline-flex items-center justify-center gap-2 min-h-[52px] px-6 py-3 rounded-[16px] bg-[#10B981] text-[#002113] font-home-display text-[16px] leading-[22px] font-bold shadow-lg shadow-[#10B981]/25 border border-[#4EDEA3]/40 hover:bg-[#4EDEA3] active:scale-95 transition-transform duration-150 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3]'
-                  : 'w-full inline-flex items-center justify-center gap-2 min-h-[52px] px-6 py-3 rounded-[16px] bg-[#2D3449]/70 text-[#6F778E] font-home-display text-[16px] leading-[22px] font-bold border border-[#283044] hover:bg-[#2D3449] active:scale-95 cursor-pointer transition-transform duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3]'
+                  : 'w-full inline-flex items-center justify-center gap-2 min-h-[52px] px-6 py-3 rounded-[16px] bg-[#2D3449]/70 text-[#6F778E] font-home-display text-[16px] leading-[22px] font-bold border border-[#283044] hover:bg-[#2D3449] active:scale-95 cursor-pointer transition-transform duration-150 disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3]'
               }
             >
               <span>
@@ -219,139 +267,34 @@ export function PracticeHintChoiceModal({
           <button
             type="button"
             data-testid="practice-hint-ad"
-            disabled={isSubmitting || isClosing}
-            onClick={handleWatchAdClick}
+            disabled={isBusy}
+            onClick={() => void handleWatchAdClick()}
             className="w-full inline-flex items-center justify-center gap-2 min-h-[48px] px-5 py-3 rounded-[16px] bg-[#222A3D]/80 text-[#EEF0FF] font-home-body text-[15px] leading-[20px] font-semibold border border-[#283044] hover:bg-[#2D3449] active:scale-95 transition-transform duration-150 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3]"
           >
-            <PlayCircleFilledIcon className="w-[18px] h-[18px] text-[#FFB95F] shrink-0" />
-            <span>Watch ad (free)</span>
+            {isLoadingAd ? (
+              <>
+                <Loader2 className="w-[18px] h-[18px] text-[#FFB95F] animate-spin shrink-0" aria-hidden="true" />
+                <span>Loading ad...</span>
+              </>
+            ) : (
+              <>
+                <PlayCircleFilledIcon className="w-[18px] h-[18px] text-[#FFB95F] shrink-0" />
+                <span>Watch ad (free)</span>
+              </>
+            )}
           </button>
 
           <button
             type="button"
             data-testid="practice-hint-cancel-btn"
-            disabled={isSubmitting || isClosing}
+            disabled={isBusy}
             onClick={() => beginClose()}
-            className="w-full inline-flex items-center justify-center min-h-[44px] font-home-body text-[13px] leading-[18px] font-semibold text-[#A3ABC4] hover:text-[#EEF0FF] cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3] rounded-[12px]"
+            className="w-full inline-flex items-center justify-center min-h-[44px] font-home-body text-[13px] leading-[18px] font-semibold text-[#A3ABC4] hover:text-[#EEF0FF] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3] rounded-[12px]"
           >
             <span>Cancel</span>
           </button>
         </div>
       </section>
-    </div>
-  );
-}
-
-interface PracticeAdModalProps {
-  durationSeconds?: number;
-  onComplete: () => void;
-  onCancel: () => void;
-}
-
-/**
- * Isolated 3-second placeholder rewarded-ad countdown overlay.
- * Swap this overlay or wire `REWARDED_AD_CONFIG` when integrating a live ad network.
- */
-export function PracticeAdModal({
-  durationSeconds = REWARDED_AD_CONFIG.placeholderDurationSeconds,
-  onComplete,
-  onCancel,
-}: PracticeAdModalProps) {
-  const [secondsLeft, setSecondsLeft] = useState(durationSeconds);
-  const completedOnceRef = useRef(false);
-  const cancelledRef = useRef(false);
-  const onCompleteRef = useRef(onComplete);
-  const onCancelRef = useRef(onCancel);
-
-  useEffect(() => {
-    onCompleteRef.current = onComplete;
-  }, [onComplete]);
-
-  useEffect(() => {
-    onCancelRef.current = onCancel;
-  }, [onCancel]);
-
-  useEffect(() => {
-    if (cancelledRef.current || completedOnceRef.current) return;
-    if (secondsLeft <= 0) {
-      completedOnceRef.current = true;
-      onCompleteRef.current();
-      return;
-    }
-    const timer = window.setTimeout(() => {
-      setSecondsLeft((prev) => prev - 1);
-    }, 1000);
-    return () => window.clearTimeout(timer);
-  }, [secondsLeft]);
-
-  const handleSafeCancel = useCallback(() => {
-    if (completedOnceRef.current || cancelledRef.current) return;
-    cancelledRef.current = true;
-    onCancelRef.current();
-  }, []);
-
-  const elapsed = Math.max(0, durationSeconds - secondsLeft);
-  const progressPct = Math.min(100, Math.round((elapsed / durationSeconds) * 100));
-
-  return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="practice-ad-title"
-      data-testid="practice-ad-modal"
-      className="fixed inset-0 z-[58] flex items-center justify-center p-4 bg-[#060E20]/90 backdrop-blur-md"
-    >
-      <div className="w-full max-w-[360px] rounded-[24px] bg-[#131B2E] border border-[#283044] p-5 shadow-2xl shadow-black/70 text-[#EEF0FF]">
-        <div className="flex items-center justify-between gap-2">
-          <span className="font-home-mono text-[11px] font-semibold uppercase tracking-wider text-[#A3ABC4]">
-            Sponsored Preview
-          </span>
-          <span
-            data-testid="practice-ad-countdown"
-            className="px-2.5 py-1 rounded-full bg-[#222A3D] border border-[#283044] font-home-mono text-[12px] font-bold text-[#4EDEA3] tabular-nums"
-          >
-            {secondsLeft}s
-          </span>
-        </div>
-
-        <div className="mt-4 p-5 rounded-[18px] bg-[#171F33] border border-[#283044] flex flex-col items-center text-center gap-2.5">
-          <div className="grid grid-cols-2 gap-1 p-1.5 rounded-[12px] bg-[#222A3D] border border-[#283044]">
-            <span className="w-3.5 h-3.5 rounded-[4px] bg-[#10B981]" />
-            <span className="w-3.5 h-3.5 rounded-[4px] bg-[#F59E0B]" />
-            <span className="w-3.5 h-3.5 rounded-[4px] bg-[#2D3449]" />
-            <span className="w-3.5 h-3.5 rounded-[4px] bg-[#4EDEA3]" />
-          </div>
-          <h2
-            id="practice-ad-title"
-            className="font-home-display text-[17px] font-bold text-[#EEF0FF]"
-          >
-            DailyLex Ad Placeholder
-          </h2>
-          <p className="font-home-body text-[13px] leading-[18px] text-[#A3ABC4]">
-            Your free Practice Mode hint will unlock automatically in{' '}
-            <span className="font-home-mono font-bold text-[#4EDEA3] tabular-nums">
-              {secondsLeft}s
-            </span>
-            .
-          </p>
-        </div>
-
-        <div className="mt-4 w-full h-2 rounded-full bg-[#222A3D] overflow-hidden">
-          <div
-            className="h-full rounded-full bg-[#10B981] transition-[width] duration-700 ease-out"
-            style={{ width: `${Math.max(10, progressPct)}%` }}
-          />
-        </div>
-
-        <button
-          type="button"
-          data-testid="practice-ad-cancel"
-          onClick={handleSafeCancel}
-          className="mt-4 w-full min-h-[44px] rounded-[14px] bg-[#222A3D] hover:bg-[#2D3449] border border-[#283044] text-[#A3ABC4] hover:text-[#EEF0FF] font-home-body text-[13px] font-semibold cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3]"
-        >
-          Cancel (No Hint)
-        </button>
-      </div>
     </div>
   );
 }

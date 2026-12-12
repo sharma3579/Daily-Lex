@@ -56,17 +56,13 @@ import {
   OutcomeModal,
   PauseModal,
 } from './components/GameModals';
-import {
-  PracticeAdModal,
-  PracticeHintChoiceModal,
-} from './components/PracticeHintModals';
+import { PracticeHintChoiceModal } from './components/PracticeHintModals';
 import {
   canOpenPracticeHintConfirm,
   createPracticeSetRecord,
   loadPracticeSetRecord,
   savePracticeSetRecord,
 } from './game/practiceHintConfig';
-import { REWARDED_AD_CONFIG } from './services/ads/rewardedAdService';
 import { LevelUpModal } from './components/LevelUpModal';
 import { RankUpModal } from './components/RankUpModal';
 import { RanksScreen } from './components/RanksScreen';
@@ -188,7 +184,6 @@ export default function App() {
   const [leaderboardEntries, setLeaderboardEntries] = useState<RankedLeaderboardEntry[]>([]);
   const [practiceSetId, setPracticeSetId] = useState<string | null>(null);
   const [showPracticeHintModal, setShowPracticeHintModal] = useState(false);
-  const [showPracticeAd, setShowPracticeAd] = useState(false);
   const [showDailyHintConfirm, setShowDailyHintConfirm] = useState(false);
   const [insufficientCoinsData, setInsufficientCoinsData] = useState<{
     neededCoins: number;
@@ -513,7 +508,6 @@ export default function App() {
         showHelp,
         showDailyHintConfirm,
         showPracticeHintModal,
-        showPracticeAd,
         hasInsufficientCoins: Boolean(insufficientCoinsData),
         saveFailedModalOpen,
       }),
@@ -529,7 +523,6 @@ export default function App() {
       showHelp,
       showDailyHintConfirm,
       showPracticeHintModal,
-      showPracticeAd,
       insufficientCoinsData,
       saveFailedModalOpen,
     ]
@@ -615,7 +608,6 @@ export default function App() {
           setShowOutcomeModal(false);
           setShowDailyHintConfirm(false);
           setShowPracticeHintModal(false);
-          setShowPracticeAd(false);
           if (gameStatus === 'result') {
             setGameStatus('title');
           } else if (gameStatus === 'gameover') {
@@ -627,15 +619,14 @@ export default function App() {
     return () => window.clearInterval(id);
   }, [authStatus, dailyInfo.dateKey, mode, gameStatus, refreshForDate, showToast]);
 
-  // Puzzle timer tick (pauses on modals/gameover/title/ad/unauthenticated)
+  // Puzzle timer tick (pauses on modals/gameover/title/unauthenticated)
   useEffect(() => {
     if (
       authStatus !== 'authenticated' ||
       gameStatus !== 'playing' ||
       roundWon !== null ||
       showHelp ||
-      showPracticeHintModal ||
-      showPracticeAd
+      showPracticeHintModal
     ) {
       return;
     }
@@ -649,7 +640,6 @@ export default function App() {
     roundWon,
     showHelp,
     showPracticeHintModal,
-    showPracticeAd,
   ]);
 
   // Enqueue any background Daily achievement unlocks (e.g. bootstrap or midnight rollover)
@@ -695,7 +685,6 @@ export default function App() {
       showHelp,
       showDailyHintConfirm,
       showPracticeHintModal,
-      showPracticeAd,
       hasInsufficientCoins: Boolean(insufficientCoinsData),
       saveFailedModalOpen,
     });
@@ -740,7 +729,6 @@ export default function App() {
     showHelp,
     showDailyHintConfirm,
     showPracticeHintModal,
-    showPracticeAd,
     showOutcomeModal,
     levelUpNotification,
     rankUpNotification,
@@ -827,7 +815,6 @@ export default function App() {
       setToastMessage(null);
       setShowDailyHintConfirm(false);
       setShowPracticeHintModal(false);
-      setShowPracticeAd(false);
 
       if (selectedMode === 'daily') {
         if (practiceSetId && targetWord) {
@@ -1111,7 +1098,6 @@ export default function App() {
         showHelp ||
         showDailyHintConfirm ||
         showPracticeHintModal ||
-        showPracticeAd ||
         isSubmittingGuessRef.current
       ) {
         return;
@@ -1146,7 +1132,6 @@ export default function App() {
       showHelp,
       showDailyHintConfirm,
       showPracticeHintModal,
-      showPracticeAd,
       activeSlots,
       hintedLetters,
       handleSubmitGuess,
@@ -1421,20 +1406,9 @@ export default function App() {
     return revealPracticeHintLetter(true);
   }, [profile.coins, revealPracticeHintLetter]);
 
-  const handlePracticeWatchAd = useCallback(() => {
-    setShowPracticeHintModal(false);
-    setShowPracticeAd(true);
-  }, []);
-
-  const handlePracticeAdComplete = useCallback(() => {
-    setShowPracticeAd(false);
-    void revealPracticeHintLetter(false);
+  const handlePracticeHintAd = useCallback(async (): Promise<boolean> => {
+    return revealPracticeHintLetter(false);
   }, [revealPracticeHintLetter]);
-
-  const handlePracticeAdCancel = useCallback(() => {
-    setShowPracticeAd(false);
-    showToast('Ad cancelled · No hint revealed');
-  }, [showToast]);
 
   const toggleMute = useCallback(() => {
     updatePreferences((prev) => ({
@@ -1452,7 +1426,6 @@ export default function App() {
       showHelp ||
       showDailyHintConfirm ||
       showPracticeHintModal ||
-      showPracticeAd ||
       saveFailedModalOpen ||
       Boolean(insufficientCoinsData) ||
       activeQueuedPopup !== null;
@@ -1469,8 +1442,6 @@ export default function App() {
         dismissRankUpNotification();
       } else if (activeQueuedPopup === 'achievement') {
         handleCloseActiveAchievement();
-      } else if (showPracticeAd) {
-        handlePracticeAdCancel();
       } else if (showDailyHintConfirm) {
         setShowDailyHintConfirm(false);
       } else if (showPracticeHintModal) {
@@ -1498,7 +1469,6 @@ export default function App() {
     showDailyHintConfirm,
     showOutcomeModal,
     showPracticeHintModal,
-    showPracticeAd,
     saveFailedModalOpen,
     isRetryingSync,
     dismissSaveFailedModal,
@@ -1508,7 +1478,6 @@ export default function App() {
     dismissLevelUpNotification,
     dismissRankUpNotification,
     handleCloseActiveAchievement,
-    handlePracticeAdCancel,
     closeStore,
     pauseOrigin,
     settingsOrigin,
@@ -1528,10 +1497,6 @@ export default function App() {
         showPracticeHintModal ||
         activeQueuedPopup !== null
       ) {
-        return;
-      }
-      if (showPracticeAd) {
-        if (e.key === 'Escape') handlePracticeAdCancel();
         return;
       }
       if (showHelp) {
@@ -1598,9 +1563,7 @@ export default function App() {
     showDailyHintConfirm,
     showHelp,
     showPracticeHintModal,
-    showPracticeAd,
     showOutcomeModal,
-    handlePracticeAdCancel,
     saveFailedModalOpen,
     startGame,
     handleKeyInput,
@@ -2078,7 +2041,7 @@ export default function App() {
           cost={HINT_COST}
           isTopModal={!insufficientCoinsData && !saveFailedModalOpen}
           onSpendCoins={handlePracticeHintCoins}
-          onWatchAd={handlePracticeWatchAd}
+          onGrantAdHint={handlePracticeHintAd}
           onInsufficientCoins={() =>
             setInsufficientCoinsData({
               neededCoins: HINT_COST,
@@ -2087,14 +2050,6 @@ export default function App() {
             })
           }
           onClose={() => setShowPracticeHintModal(false)}
-        />
-      )}
-
-      {showPracticeAd && mode === 'practice' && gameStatus === 'playing' && roundWon === null && (
-        <PracticeAdModal
-          durationSeconds={REWARDED_AD_CONFIG.placeholderDurationSeconds}
-          onComplete={handlePracticeAdComplete}
-          onCancel={handlePracticeAdCancel}
         />
       )}
 
