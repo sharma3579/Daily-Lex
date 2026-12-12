@@ -295,19 +295,50 @@ function triggerAnchorNavigation(url: string): void {
   document.body.removeChild(link);
 }
 
-export function openTelegramOrExternalLink(url: string): void {
+export function openTelegramLinkOrWindow(url: string = 'https://t.me/dailylexofficial'): void {
   try {
     const webApp = getWindowTelegramWebApp();
-    if (webApp && isTelegramEnvironment() && url.startsWith('https://t.me/') && webApp.openTelegramLink) {
+    if (webApp && typeof webApp.openTelegramLink === 'function') {
       webApp.openTelegramLink(url);
       return;
     }
-    if (webApp && isTelegramEnvironment() && webApp.openLink) {
+  } catch (error) {
+    console.warn('Telegram.WebApp.openTelegramLink failed, falling back to window.open:', error);
+  }
+
+  try {
+    if (typeof window !== 'undefined' && typeof window.open === 'function') {
+      window.open(url, '_blank', 'noopener,noreferrer');
+      return;
+    }
+  } catch (error) {
+    console.warn('window.open failed, falling back to anchor navigation:', error);
+  }
+
+  triggerAnchorNavigation(url);
+}
+
+export function openTelegramOrExternalLink(url: string): void {
+  try {
+    const webApp = getWindowTelegramWebApp();
+    if (webApp && url.startsWith('https://t.me/') && typeof webApp.openTelegramLink === 'function') {
+      webApp.openTelegramLink(url);
+      return;
+    }
+    if (webApp && isTelegramEnvironment() && typeof webApp.openLink === 'function') {
       webApp.openLink(url);
+      return;
+    }
+    if (typeof window !== 'undefined' && typeof window.open === 'function') {
+      window.open(url, '_blank', 'noopener,noreferrer');
       return;
     }
     triggerAnchorNavigation(url);
   } catch {
+    if (typeof window !== 'undefined' && typeof window.open === 'function') {
+      window.open(url, '_blank', 'noopener,noreferrer');
+      return;
+    }
     triggerAnchorNavigation(url);
   }
 }

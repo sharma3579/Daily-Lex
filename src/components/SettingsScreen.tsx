@@ -35,7 +35,11 @@ import {
   isSwatchUsedByOtherCategory,
   resolveTilePalette,
 } from '../services/settings/settingsPreferences';
-import { openTelegramOrExternalLink, telegramHaptics } from '../services/telegram/telegramApp';
+import {
+  openTelegramLinkOrWindow,
+  openTelegramOrExternalLink,
+  telegramHaptics,
+} from '../services/telegram/telegramApp';
 import { ChooseAvatarSheet } from './ChooseAvatarSheet';
 import { PlayerAvatar } from './PlayerAvatar';
 
@@ -290,13 +294,11 @@ export function SettingsScreen({
                 data-testid="settings-telegram-channel-row"
                 onClick={() => {
                   telegramHaptics.tap();
-                  if (!SETTINGS_LINKS_CONFIG.telegramChannelUrl) {
-                    showToast('Official channel link is not configured yet');
-                    return;
-                  }
-                  openTelegramOrExternalLink(SETTINGS_LINKS_CONFIG.telegramChannelUrl);
+                  const targetUrl =
+                    SETTINGS_LINKS_CONFIG.telegramChannelUrl || 'https://t.me/dailylexofficial';
+                  openTelegramLinkOrWindow(targetUrl);
                 }}
-                className="w-full flex items-center justify-between gap-3 px-4 py-3 min-h-[56px] hover:bg-[#222A3D]/60 rounded-b-[12px] transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3]"
+                className="w-full flex items-center justify-between gap-3 px-4 py-3 min-h-[56px] hover:bg-[#222A3D]/60 active:bg-[#222A3D]/90 active:scale-[0.98] rounded-b-[12px] transition-all duration-150 ease-out cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3]"
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <svg

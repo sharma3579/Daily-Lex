@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   DEFAULT_SETTINGS_PREFERENCES,
+  DEFAULT_TELEGRAM_CHANNEL_HANDLE,
+  DEFAULT_TELEGRAM_CHANNEL_URL,
+  SETTINGS_LINKS_CONFIG,
   applyTileColorSelection,
   loadSettingsPreferences,
   resolveTelegramDisplayName,
@@ -88,4 +91,11 @@ test('resolveTelegramDisplayName prefers username, then firstName, then Player',
   );
   assert.equal(resolveTelegramDisplayName({ id: 3, firstName: 'Maya' }), 'Maya');
   assert.equal(resolveTelegramDisplayName(null), 'Player');
+});
+
+test('SETTINGS_LINKS_CONFIG provides official telegram channel defaults', () => {
+  assert.equal(DEFAULT_TELEGRAM_CHANNEL_URL, 'https://t.me/dailylexofficial');
+  assert.equal(DEFAULT_TELEGRAM_CHANNEL_HANDLE, '@dailylexofficial');
+  assert.equal(SETTINGS_LINKS_CONFIG.telegramChannelUrl, 'https://t.me/dailylexofficial');
+  assert.equal(SETTINGS_LINKS_CONFIG.telegramChannelHandle, '@dailylexofficial');
 });

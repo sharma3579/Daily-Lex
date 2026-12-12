@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { detectTelegramEnvironment } from './telegramDetection';
+import { openTelegramLinkOrWindow } from './telegramApp';
 
 const SAMPLE_USER_JSON = JSON.stringify({
   id: 123456789,
@@ -104,4 +105,50 @@ test('detectTelegramEnvironment reports clear diagnostic reason when script fail
   assert.equal(regularLink.isTelegram, false);
   assert.equal(regularLink.canAuthenticate, false);
   assert.match(regularLink.failureReason ?? '', /initData and initDataUnsafe\.user are empty/i);
+});
+
+test('openTelegramLinkOrWindow invokes Telegram.WebApp.openTelegramLink when available', () => {
+  let openedUrl: string | null = null;
+  const originalWindow = globalThis.window;
+  (globalThis as unknown as { window: unknown }).window = {
+    Telegram: {
+      WebApp: {
+        openTelegramLink: (url: string) => {
+          openedUrl = url;
+        },
+      },
+    },
+  };
+
+  try {
+    openTelegramLinkOrWindow('https://t.me/dailylexofficial');
+    assert.equal(openedUrl, 'https://t.me/dailylexofficial');
+  } finally {
+    (globalThis as unknown as { window: unknown }).window = originalWindow;
+  }
+});
+
+test('openTelegramLinkOrWindow falls back to window.open when Telegram.WebApp is not present', () => {
+  let openedUrl: string | null = null;
+  let openedTarget: string | null = null;
+  let openedFeatures: string | null = null;
+
+  const originalWindow = globalThis.window;
+  (globalThis as unknown as { window: unknown }).window = {
+    open: (url: string, target?: string, features?: string) => {
+      openedUrl = url;
+      openedTarget = target ?? null;
+      openedFeatures = features ?? null;
+      return null;
+    },
+  };
+
+  try {
+    openTelegramLinkOrWindow('https://t.me/dailylexofficial');
+    assert.equal(openedUrl, 'https://t.me/dailylexofficial');
+    assert.equal(openedTarget, '_blank');
+    assert.equal(openedFeatures, 'noopener,noreferrer');
+  } finally {
+    (globalThis as unknown as { window: unknown }).window = originalWindow;
+  }
 });

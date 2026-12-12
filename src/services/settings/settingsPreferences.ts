@@ -83,13 +83,17 @@ function readViteEnv(name: string): string {
   return typeof raw === 'string' ? raw.trim() : '';
 }
 
-const configuredChannelUrl = readViteEnv('VITE_TELEGRAM_CHANNEL_URL');
+export const DEFAULT_TELEGRAM_CHANNEL_URL = 'https://t.me/dailylexofficial';
+export const DEFAULT_TELEGRAM_CHANNEL_HANDLE = '@dailylexofficial';
+
+const configuredChannelUrl =
+  readViteEnv('VITE_TELEGRAM_CHANNEL_URL') || DEFAULT_TELEGRAM_CHANNEL_URL;
 const rawChannelHandle = readViteEnv('VITE_TELEGRAM_CHANNEL_HANDLE');
 const configuredChannelHandle = rawChannelHandle
   ? rawChannelHandle.startsWith('@')
     ? rawChannelHandle
     : `@${rawChannelHandle}`
-  : '';
+  : DEFAULT_TELEGRAM_CHANNEL_HANDLE;
 
 export const SETTINGS_LINKS_CONFIG = {
   appVersion: 'DailyLex v1.0',
