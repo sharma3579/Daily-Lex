@@ -40,7 +40,8 @@ import {
   resolveTilePalette,
   saveSettingsPreferences,
 } from './services/settings/settingsPreferences';
-import { AuthGateScreen } from './components/AuthGateScreen';
+import { DailyLexSplashScreen } from './components/DailyLexSplashScreen';
+import { TelegramRequiredModal } from './components/TelegramRequiredModal';
 import { TitleScreen } from './components/TitleScreen';
 import { StoreScreen } from './components/StoreScreen';
 import { DailyResultScreen } from './components/DailyResultScreen';
@@ -88,6 +89,7 @@ import {
 } from './services/leaderboard/leaderboardService';
 
 export default function App() {
+  const [isSplashDismissed, setIsSplashDismissed] = useState(false);
   const [dailyInfo, setDailyInfo] = useState(() => getDailyPuzzleInfo());
   const [secondsUntilMidnight, setSecondsUntilMidnight] = useState(() =>
     getSecondsUntilLocalMidnight()
@@ -496,7 +498,9 @@ export default function App() {
 
   const activeQueuedPopup = useMemo(
     () =>
-      resolveActiveNotificationPopup({
+      !isSplashDismissed
+        ? null
+        : resolveActiveNotificationPopup({
         hasPendingStreak: Boolean(pendingStreakNotification),
         hasActiveStreak: Boolean(activeStreakNotification),
         hasLevelUp: Boolean(levelUpNotification),
@@ -525,24 +529,25 @@ export default function App() {
       showPracticeHintModal,
       insufficientCoinsData,
       saveFailedModalOpen,
+      isSplashDismissed,
     ]
   );
 
   // Mirror game state to document.body.dataset.state & sync Telegram Mini App controls
   useEffect(() => {
-    const ready = authStatus === 'authenticated' && Boolean(dailySession);
+    const ready = authStatus === 'authenticated' && Boolean(dailySession) && isSplashDismissed;
     document.body.dataset.state = ready
       ? gameStatus
-      : authStatus === 'authenticated'
-      ? 'loading'
-      : authStatus;
+      : authStatus === 'auth_required' || authStatus === 'error'
+      ? authStatus
+      : 'loading';
     setTelegramClosingConfirmation(
       ready &&
         gameStatus === 'playing' &&
         guesses.length > 0 &&
         roundWon === null
     );
-  }, [authStatus, dailySession, gameStatus, guesses.length, roundWon]);
+  }, [authStatus, dailySession, gameStatus, guesses.length, roundWon, isSplashDismissed]);
 
   // Shared streak check when app opens or day changes
   useEffect(() => {
@@ -1488,7 +1493,7 @@ export default function App() {
     if (authStatus !== 'authenticated') return;
 
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.ctrlKey || e.metaKey || e.altKey || !isSplashDismissed) return;
 
       if (
         saveFailedModalOpen ||
@@ -1569,6 +1574,7 @@ export default function App() {
     handleKeyInput,
     openPauseModal,
     pauseOrigin,
+    isSplashDismissed,
   ]);
 
   const keyboardStates = useMemo(() => {
@@ -1663,20 +1669,26 @@ export default function App() {
   const isBoardLocked = gameStatus !== 'playing' || roundWon !== null || isSaving;
   const hintButtonDisabled = isBoardLocked || hintsLeft === 0;
 
-  // Block any player UI rendering until Telegram + Supabase authentication and server puzzle bootstrap complete
-  if (authStatus !== 'authenticated' || !dailySession) {
-    const gateStatus = authStatus === 'authenticated' ? 'loading' : authStatus;
-    return (
-      <AuthGateScreen
-        status={gateStatus}
-        errorMessage={authError}
-        onRetry={() => void authenticateAndLoad({ dateKey: dailyInfo.dateKey })}
-      />
-    );
+  if (authStatus === 'auth_required') {
+    return <TelegramRequiredModal failureReason={authError} />;
   }
+
+  const isDataReady = authStatus === 'authenticated' && !!dailySession;
+  const hasAuthError = authStatus === 'error';
 
   return (
     <>
+      {!isSplashDismissed && (
+        <DailyLexSplashScreen
+          isDataReady={isDataReady}
+          hasError={hasAuthError}
+          onRetry={() => void authenticateAndLoad({ dateKey: dailyInfo.dateKey })}
+          onComplete={() => setIsSplashDismissed(true)}
+        />
+      )}
+
+      {isDataReady && (
+        <>
 
       {gameStatus === 'title' ? (
         <TitleScreen
@@ -2158,6 +2170,8 @@ export default function App() {
           onRetry={() => void retryPendingSaves()}
           onClose={dismissSaveFailedModal}
         />
+      )}
+        </>
       )}
     </>
   );

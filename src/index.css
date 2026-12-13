@@ -384,4 +384,149 @@
   }
 }
 
+/* --- Splash Loading Screen Visual System --- */
+.tile-bevel {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    0 10px 22px -6px rgba(0, 0, 0, 0.55);
+}
+
+@keyframes progressShimmer {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(220%); }
+}
+
+@keyframes tileFlipWaveGreen {
+  0%, 10% {
+    transform: perspective(420px) rotateX(0deg) scale(1);
+    background-color: #222A3D;
+    border-color: #283044;
+    color: #A3ABC4;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 10px 22px -6px rgba(0, 0, 0, 0.55);
+  }
+  20% {
+    transform: perspective(420px) rotateX(90deg) scale(1.05);
+    background-color: #10B981;
+    border-color: rgba(78, 222, 163, 0.65);
+    color: #002113;
+    box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.32), 0 14px 24px -6px rgba(16, 185, 129, 0.38);
+  }
+  32%, 68% {
+    transform: perspective(420px) rotateX(0deg) scale(1);
+    background-color: #10B981;
+    border-color: rgba(78, 222, 163, 0.6);
+    color: #002113;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 10px 22px -6px rgba(0, 0, 0, 0.55);
+  }
+  80% {
+    transform: perspective(420px) rotateX(-90deg) scale(1.03);
+    background-color: #2D3449;
+    border-color: rgba(111, 119, 142, 0.4);
+    color: #EEF0FF;
+  }
+  92%, 100% {
+    transform: perspective(420px) rotateX(0deg) scale(1);
+    background-color: #222A3D;
+    border-color: #283044;
+    color: #A3ABC4;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 10px 22px -6px rgba(0, 0, 0, 0.55);
+  }
+}
+
+@keyframes tileFlipWaveAmber {
+  0%, 10% {
+    transform: perspective(420px) rotateX(0deg) scale(1);
+    background-color: #222A3D;
+    border-color: #283044;
+    color: #A3ABC4;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 10px 22px -6px rgba(0, 0, 0, 0.55);
+  }
+  20% {
+    transform: perspective(420px) rotateX(90deg) scale(1.05);
+    background-color: #F59E0B;
+    border-color: rgba(255, 185, 95, 0.65);
+    color: #2A1700;
+    box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.32), 0 14px 24px -6px rgba(245, 158, 11, 0.34);
+  }
+  32%, 68% {
+    transform: perspective(420px) rotateX(0deg) scale(1);
+    background-color: #F59E0B;
+    border-color: rgba(255, 185, 95, 0.6);
+    color: #2A1700;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 10px 22px -6px rgba(0, 0, 0, 0.55);
+  }
+  80% {
+    transform: perspective(420px) rotateX(-90deg) scale(1.03);
+    background-color: #2D3449;
+    border-color: rgba(111, 119, 142, 0.4);
+    color: #EEF0FF;
+  }
+  92%, 100% {
+    transform: perspective(420px) rotateX(0deg) scale(1);
+    background-color: #222A3D;
+    border-color: #283044;
+    color: #A3ABC4;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 10px 22px -6px rgba(0, 0, 0, 0.55);
+  }
+}
+
+@keyframes tileFlipWaveSlate {
+  0%, 10% {
+    transform: perspective(420px) rotateX(0deg) scale(1);
+    background-color: #222A3D;
+    border-color: #283044;
+    color: #A3ABC4;
+  }
+  20% {
+    transform: perspective(420px) rotateX(90deg) scale(1.04);
+    background-color: #2D3449;
+    border-color: rgba(111, 119, 142, 0.5);
+    color: #EEF0FF;
+  }
+  32%, 68% {
+    transform: perspective(420px) rotateX(0deg) scale(1);
+    background-color: #2D3449;
+    border-color: rgba(111, 119, 142, 0.45);
+    color: #EEF0FF;
+  }
+  80% {
+    transform: perspective(420px) rotateX(-90deg) scale(1.02);
+    background-color: #222A3D;
+    border-color: #283044;
+    color: #A3ABC4;
+  }
+  92%, 100% {
+    transform: perspective(420px) rotateX(0deg) scale(1);
+    background-color: #222A3D;
+    border-color: #283044;
+    color: #A3ABC4;
+  }
+}
+
+.animate-progress-shimmer {
+  animation: progressShimmer 2.2s ease-in-out infinite;
+}
+
+.animate-tile-wave-green {
+  animation: tileFlipWaveGreen 2.4s cubic-bezier(0.4, 0, 0.2, 1) both infinite;
+}
+
+.animate-tile-wave-amber {
+  animation: tileFlipWaveAmber 2.4s cubic-bezier(0.4, 0, 0.2, 1) both infinite;
+}
+
+.animate-tile-wave-slate {
+  animation: tileFlipWaveSlate 2.4s cubic-bezier(0.4, 0, 0.2, 1) both infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-progress-shimmer,
+  .animate-tile-wave-green,
+  .animate-tile-wave-amber,
+  .animate-tile-wave-slate {
+    animation: none !important;
+  }
+}
+
+
 
