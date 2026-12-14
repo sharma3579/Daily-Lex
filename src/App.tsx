@@ -66,7 +66,7 @@ import {
 } from './game/practiceHintConfig';
 import { LevelUpModal } from './components/LevelUpModal';
 import { RankUpModal } from './components/RankUpModal';
-import { RanksScreen } from './components/RanksScreen';
+import { RanksScreen, type RanksSubView } from './components/RanksScreen';
 import { DailyHintConfirmModal } from './components/DailyHintConfirmModal';
 import { canOpenDailyHintConfirm } from './game/dailyHintConfig';
 import { AchievementUnlockedModal } from './components/AchievementUnlockedModal';
@@ -207,6 +207,8 @@ export default function App() {
   const [previousScreen, setPreviousScreen] = useState<Exclude<GameStatus, 'store'>>('title');
   const [pauseOrigin, setPauseOrigin] = useState<Exclude<GameStatus, 'paused'>>('playing');
   const [settingsOrigin, setSettingsOrigin] = useState<Exclude<GameStatus, 'settings'>>('title');
+  const [ranksOrigin, setRanksOrigin] = useState<'title' | 'profile'>('title');
+  const [ranksSubView, setRanksSubView] = useState<RanksSubView>('overview');
 
   const toastTimerRef = useRef<number | null>(null);
   const outcomeTimerRef = useRef<number | null>(null);
@@ -464,6 +466,12 @@ export default function App() {
     },
     [gameStatus, pauseOrigin]
   );
+
+  const openRanks = useCallback((from: 'title' | 'profile') => {
+    setRanksOrigin(from);
+    setRanksSubView('overview');
+    setGameStatus('ranks');
+  }, []);
 
   const closeStore = useCallback(() => {
     setStoreFocusSection(null);
@@ -1454,7 +1462,11 @@ export default function App() {
       } else if (showHelp) {
         setShowHelp(false);
       } else if (gameStatus === 'ranks') {
-        setGameStatus('profile');
+        if (ranksSubView === 'all') {
+          setRanksSubView('overview');
+        } else {
+          setGameStatus(ranksOrigin);
+        }
       } else if (gameStatus === 'store') {
         closeStore();
       } else if (showOutcomeModal) {
@@ -1486,6 +1498,8 @@ export default function App() {
     closeStore,
     pauseOrigin,
     settingsOrigin,
+    ranksOrigin,
+    ranksSubView,
   ]);
 
   // Physical keyboard support across Title, Playing, and Modals
@@ -1705,6 +1719,7 @@ export default function App() {
           playerId={playerIdentity?.telegramId ?? profile.userId}
           onStartGame={startGame}
           onOpenProfile={() => setGameStatus('profile')}
+          onOpenRanks={() => openRanks('title')}
           onOpenLeaderboard={() => setGameStatus('leaderboard')}
           onOpenStore={() => openStore('title')}
           onOpenSettings={() => openSettings('title')}
@@ -1721,12 +1736,16 @@ export default function App() {
           onOpenLeaderboard={() => setGameStatus('leaderboard')}
           onEquipAvatar={handleEquipAvatar}
           onOpenStore={() => openStore('profile')}
-          onOpenRanks={() => setGameStatus('ranks')}
+          onOpenRanks={() => openRanks('profile')}
         />
       ) : gameStatus === 'ranks' ? (
         <RanksScreen
-          currentLevel={levelInfo.level}
-          onBack={() => setGameStatus('profile')}
+          xp={profile.xp}
+          origin={ranksOrigin}
+          subView={ranksSubView}
+          onChangeSubView={setRanksSubView}
+          onBack={() => setGameStatus(ranksOrigin)}
+          onBackToHome={() => setGameStatus('title')}
         />
       ) : gameStatus === 'leaderboard' ? (
         <LeaderboardScreen

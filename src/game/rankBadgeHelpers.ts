@@ -12,7 +12,17 @@ export type RankUnlockStatus = 'unlocked' | 'current' | 'locked';
 export interface RankOverviewItem {
   rank: RankConfig;
   status: RankUnlockStatus;
+  isNext: boolean;
   levelRangeLabel: string;
+}
+
+export interface NextRankMilestoneInfo {
+  currentRank: RankConfig;
+  nextRank: RankConfig | null;
+  unlockLevel: number | null;
+  bonusXp: number;
+  bonusCoins: number;
+  isMaxRank: boolean;
 }
 
 export interface RankBadgeAnimationFlags {
@@ -45,6 +55,35 @@ export function formatRankLevelRange(rank: Pick<RankConfig, 'minLevel' | 'maxLev
   return `L${rank.minLevel}–${rank.maxLevel}`;
 }
 
+export function getNextRankMilestone(currentLevel: number): NextRankMilestoneInfo {
+  const currentRank = resolveRankConfig({ level: currentLevel });
+  const currentIndex = RANKS_CONFIG.findIndex((r) => r.id === currentRank.id);
+  const nextRank =
+    currentIndex >= 0 && currentIndex < RANKS_CONFIG.length - 1
+      ? RANKS_CONFIG[currentIndex + 1]
+      : null;
+
+  if (!nextRank) {
+    return {
+      currentRank,
+      nextRank: null,
+      unlockLevel: null,
+      bonusXp: 0,
+      bonusCoins: 0,
+      isMaxRank: true,
+    };
+  }
+
+  return {
+    currentRank,
+    nextRank,
+    unlockLevel: nextRank.minLevel,
+    bonusXp: currentRank.bonusXp,
+    bonusCoins: currentRank.bonusCoins,
+    isMaxRank: false,
+  };
+}
+
 export function getRankOverviewItems(currentLevel: number): RankOverviewItem[] {
   const activeRank = resolveRankConfig({ level: currentLevel });
   const activeIndex = RANKS_CONFIG.findIndex((r) => r.id === activeRank.id);
@@ -59,6 +98,7 @@ export function getRankOverviewItems(currentLevel: number): RankOverviewItem[] {
     return {
       rank,
       status,
+      isNext: index === activeIndex + 1,
       levelRangeLabel: formatRankLevelRange(rank),
     };
   });

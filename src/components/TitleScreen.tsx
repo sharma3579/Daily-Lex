@@ -47,6 +47,7 @@ interface TitleScreenProps {
   playerId?: string | null;
   onStartGame: (mode: GameMode) => void;
   onOpenProfile: () => void;
+  onOpenRanks?: () => void;
   onOpenLeaderboard: () => void;
   onOpenStore: () => void;
   onOpenSettings?: () => void;
@@ -100,6 +101,7 @@ export function TitleScreen({
   playerId,
   onStartGame,
   onOpenProfile,
+  onOpenRanks,
   onOpenLeaderboard,
   onOpenStore,
   onOpenSettings,
@@ -388,18 +390,19 @@ export function TitleScreen({
                 </span>
               </span>
 
-              {/* Rank Pill */}
-              <span
+              {/* Rank Badge Button -> Opens Rank Screen */}
+              <button
+                type="button"
                 data-testid="title-rank"
-                role="status"
-                aria-label={`Rank ${levelInfo.tier}`}
-                className="inline-flex items-center gap-1 min-h-[36px] px-2.5 py-1 rounded-full bg-[#171F33]/80 backdrop-blur-md border border-[#283044] shadow-sm min-w-0"
+                onClick={() => onOpenRanks?.()}
+                aria-label={`Rank ${levelInfo.tier}. View rank progress`}
+                className="inline-flex items-center gap-1 min-h-[44px] px-2.5 py-1 rounded-full bg-[#171F33]/80 backdrop-blur-md border border-[#283044] hover:bg-[#222A3D] hover:border-[#4EDEA3]/55 active:scale-95 transition-all duration-150 shadow-sm min-w-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3]"
               >
                 <RankBadge level={levelInfo.level} size="small" />
                 <span className="font-home-mono text-[12px] font-bold leading-[18px] text-[#EEF0FF] truncate max-w-[96px]">
                   {levelInfo.tier}
                 </span>
-              </span>
+              </button>
 
               {/* Coins Pill with animated shine sweep */}
               <span

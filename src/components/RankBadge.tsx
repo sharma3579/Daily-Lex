@@ -1,5 +1,5 @@
 import React from 'react';
-import { Lock } from 'lucide-react';
+import { Check, Lock } from 'lucide-react';
 import type { RankId } from '../game/coinEconomyConfig';
 import {
   RankBadgeSize,
@@ -24,6 +24,7 @@ export interface RankBadgeProps {
   level?: number;
   size?: RankBadgeSize;
   locked?: boolean;
+  done?: boolean;
   showLockBadge?: boolean;
   className?: string;
 }
@@ -65,11 +66,13 @@ export function RankBadge({
   level,
   size = 'medium',
   locked = false,
+  done = false,
   showLockBadge,
   className,
 }: RankBadgeProps) {
   const resolved = resolveRankConfig({ rank, level });
   const renderLock = showLockBadge ?? (locked && size !== 'small');
+  const renderDone = done && !locked && size !== 'small';
 
   return (
     <span
@@ -78,14 +81,25 @@ export function RankBadge({
       data-rank-id={resolved.id}
       data-rank-size={size}
       data-rank-locked={locked ? 'true' : 'false'}
+      data-rank-done={renderDone ? 'true' : 'false'}
     >
       {renderBadgeByRankId(resolved.id, size, locked, className)}
       {locked && renderLock && (
         <span
           aria-label="Locked rank"
-          className="absolute bottom-1 right-1 z-20 inline-flex items-center justify-center w-6 h-6 rounded-full bg-[#0B1326]/90 border border-[#6F778E]/70 text-[#A3ABC4] shadow-md"
+          className="absolute bottom-1 right-1 z-20 inline-flex items-center justify-center w-6 h-6 rounded-full bg-[#0B1326]/90 border border-[#6F778E]/70 text-[#A3ABC4] shadow-md pointer-events-none"
         >
           <Lock className="w-3.5 h-3.5" aria-hidden="true" />
+        </span>
+      )}
+      {renderDone && (
+        <span
+          data-testid={`rank-done-${resolved.id}`}
+          aria-label="Done"
+          title="Done"
+          className="absolute bottom-1 right-1 z-20 inline-flex items-center justify-center w-6 h-6 rounded-full bg-[#0B1326]/95 border border-[#4EDEA3]/75 text-[#4EDEA3] shadow-md pointer-events-none"
+        >
+          <Check className="w-3.5 h-3.5 stroke-[2.75]" aria-hidden="true" />
         </span>
       )}
     </span>

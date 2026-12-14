@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { RANKS_CONFIG } from './coinEconomyConfig';
 import {
   formatRankLevelRange,
+  getNextRankMilestone,
   getRankBadgeAnimationFlags,
   getRankOverviewItems,
   resolveRankConfig,
@@ -45,21 +46,53 @@ test('resolveRankConfig clamps invalid levels and supports explicit rank overrid
   assert.equal(resolveRankConfig({ rank: 'lex_champion', level: 1 }).id, 'lex_champion');
 });
 
-test('getRankOverviewItems marks unlocked, current, and locked statuses across all 11 ranks', () => {
+test('getRankOverviewItems marks unlocked, current, locked, and isNext across all 11 ranks', () => {
   const scholarView = getRankOverviewItems(12);
   assert.equal(scholarView.length, RANKS_CONFIG.length);
   assert.equal(scholarView[0].status, 'unlocked'); // Newbie
+  assert.equal(scholarView[0].isNext, false);
   assert.equal(scholarView[1].status, 'unlocked'); // Learner
+  assert.equal(scholarView[1].isNext, false);
   assert.equal(scholarView[2].status, 'current');  // Scholar (L11-15)
-  assert.equal(scholarView[3].status, 'locked');   // Wordsmith
+  assert.equal(scholarView[2].isNext, false);
+  assert.equal(scholarView[3].status, 'locked');   // Wordsmith (next rank)
+  assert.equal(scholarView[3].isNext, true);
+  assert.equal(scholarView[4].status, 'locked');   // Word Wizard (later rank)
+  assert.equal(scholarView[4].isNext, false);
   assert.equal(scholarView[10].status, 'locked');  // Lex Grandmaster
+  assert.equal(scholarView[10].isNext, false);
   assert.equal(scholarView[2].levelRangeLabel, 'L11–15');
 
   const maxView = getRankOverviewItems(100);
   assert.equal(maxView.filter((i) => i.status === 'unlocked').length, 10);
   assert.equal(maxView[10].status, 'current');
+  assert.equal(maxView.every((i) => !i.isNext), true);
   assert.equal(maxView[10].levelRangeLabel, 'L86–100');
   assert.equal(formatRankLevelRange(RANKS_CONFIG[0]), 'L1–5');
+});
+
+test('getNextRankMilestone returns next rank unlock level and completion rewards or MAX at Lex Grandmaster', () => {
+  const newbie = getNextRankMilestone(1);
+  assert.equal(newbie.isMaxRank, false);
+  assert.equal(newbie.currentRank.id, 'newbie');
+  assert.equal(newbie.nextRank?.id, 'learner');
+  assert.equal(newbie.unlockLevel, 6);
+  assert.equal(newbie.bonusXp, 75);
+  assert.equal(newbie.bonusCoins, 50);
+
+  const wordsmith = getNextRankMilestone(18);
+  assert.equal(wordsmith.isMaxRank, false);
+  assert.equal(wordsmith.currentRank.id, 'wordsmith');
+  assert.equal(wordsmith.nextRank?.id, 'word_wizard');
+  assert.equal(wordsmith.unlockLevel, 21);
+  assert.equal(wordsmith.bonusXp, 125);
+  assert.equal(wordsmith.bonusCoins, 150);
+
+  const grandmaster = getNextRankMilestone(86);
+  assert.equal(grandmaster.isMaxRank, true);
+  assert.equal(grandmaster.currentRank.id, 'lex_grandmaster');
+  assert.equal(grandmaster.nextRank, null);
+  assert.equal(grandmaster.unlockLevel, null);
 });
 
 test('getRankBadgeAnimationFlags disables heavy effects at small size and all effects when locked', () => {

@@ -30,7 +30,6 @@ import { ChooseAvatarSheet } from './ChooseAvatarSheet';
 import { CoinIcon } from './CoinIcon';
 import { PlayerAvatar } from './PlayerAvatar';
 import { RankBadge } from './RankBadge';
-import { formatRankLevelRange } from '../game/rankBadgeHelpers';
 
 interface ProfileScreenProps {
   profile: PlayerProfile & { guessDistribution?: GuessDistribution };
@@ -218,21 +217,25 @@ export function ProfileScreen({
                   </span>
                 </div>
 
-                {/* Username & Level Summary */}
+                {/* Username & Tappable Small Rank Badge */}
                 <div className="flex flex-col gap-1 min-w-0">
                   <h2 className="font-home-headline text-[19px] leading-[24px] font-bold text-[#EEF0FF] truncate">
                     {displayName}
                   </h2>
                   <div className="flex items-center gap-1.5">
-                    <span
+                    <button
+                      type="button"
                       data-testid="profile-rank-badge"
-                      className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#222A3D] border border-[#FFB95F]/40 font-home-body text-[12px] font-semibold text-[#FFB95F]"
+                      onClick={() => {
+                        telegramHaptics.tap();
+                        onOpenRanks?.();
+                      }}
+                      aria-label={`Rank ${levelInfo.tier}. View rank progress`}
+                      className="inline-flex items-center gap-1.5 min-h-[44px] px-2.5 py-1 rounded-full bg-[#222A3D] hover:bg-[#2D3449] border border-[#FFB95F]/40 hover:border-[#4EDEA3]/55 font-home-body text-[12px] font-semibold text-[#FFB95F] active:scale-95 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3]"
                     >
-                      <span>{levelInfo.tier}</span>
-                      <span className="text-[#A3ABC4] font-home-mono text-[11px]">
-                        · Lv.{levelInfo.level}
-                      </span>
-                    </span>
+                      <RankBadge level={levelInfo.level} size="small" />
+                      <span className="truncate">{levelInfo.tier}</span>
+                    </button>
                   </div>
                 </div>
               </div>
@@ -251,38 +254,6 @@ export function ProfileScreen({
                 <span>Edit Avatar</span>
               </button>
             </div>
-
-            {/* Tappable Current Rank Showcase Card -> Opens 11-Rank Overview */}
-            <button
-              type="button"
-              data-testid="profile-rank-card"
-              onClick={() => {
-                telegramHaptics.tap();
-                onOpenRanks?.();
-              }}
-              aria-label={`Current rank ${levelInfo.tier}, Level ${levelInfo.level}. View all ranks`}
-              className="w-full px-3 py-2.5 rounded-xl bg-[#131B2E]/90 hover:bg-[#1C2640] border border-[#283044] hover:border-[#4EDEA3]/55 flex items-center justify-between gap-3 active:scale-[0.98] transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3]"
-            >
-              <div className="flex items-center gap-3 min-w-0">
-                <RankBadge level={levelInfo.level} size="medium" />
-                <div className="flex flex-col items-start text-left min-w-0">
-                  <span className="font-home-mono text-[10px] font-semibold uppercase tracking-wider text-[#A3ABC4] whitespace-nowrap">
-                    Rank · {formatRankLevelRange(levelInfo.rank)}
-                  </span>
-                  <span className="font-home-display text-[16px] leading-[22px] font-bold text-[#EEF0FF] truncate max-w-full">
-                    {levelInfo.tier}
-                  </span>
-                  <span className="font-home-mono text-[11px] font-semibold text-[#4EDEA3]">
-                    Level {levelInfo.level}
-                  </span>
-                </div>
-              </div>
-
-              <div className="inline-flex items-center gap-1 text-[#4EDEA3] font-home-body text-[12px] font-bold shrink-0">
-                <span>View Ranks</span>
-                <ChevronRight className="w-4 h-4" aria-hidden="true" />
-              </div>
-            </button>
 
             {/* Level XP Progress Bar */}
             <div className="flex flex-col gap-1.5">
