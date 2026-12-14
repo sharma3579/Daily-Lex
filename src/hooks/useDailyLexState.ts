@@ -140,7 +140,9 @@ function isBusinessValidationError(err: unknown): boolean {
     msg.includes('theme not owned') ||
     msg.includes('avatar not owned') ||
     msg.includes('invalid_item') ||
-    msg.includes('not_found')
+    msg.includes('not_found') ||
+    msg.includes('practice_rate_limited') ||
+    msg.includes('invalid_puzzle_date')
   );
 }
 
@@ -593,9 +595,23 @@ export function useDailyLexState() {
       if (queued.length > 0) {
         const cached = storageRepository.loadProfileSync();
         if (cached.userId === resolvedId) {
+          // Keep server-authoritative inventory, coins, XP, and daily stats; only preserve active equip choice if pending equip exists
+          const hasPendingEquipTheme = queued.some(
+            (op) => op.type === 'equip_cosmetic' && op.itemType === 'theme'
+          );
+          const hasPendingEquipAvatar = queued.some(
+            (op) => op.type === 'equip_cosmetic' && op.itemType === 'avatar'
+          );
           activeProfile = {
-            ...cached,
-            history: serverProfile.history,
+            ...serverProfile,
+            activeTheme:
+              hasPendingEquipTheme && serverProfile.ownedThemes.includes(cached.activeTheme)
+                ? cached.activeTheme
+                : serverProfile.activeTheme,
+            activeAvatar:
+              hasPendingEquipAvatar && serverProfile.ownedAvatars.includes(cached.activeAvatar)
+                ? cached.activeAvatar
+                : serverProfile.activeAvatar,
           };
         }
       }

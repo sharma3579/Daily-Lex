@@ -275,12 +275,14 @@ export function OutcomeModal({
           >
             {won ? 'Puzzle Solved' : 'Out of Guesses'}
           </h2>
-          <p className="text-sm text-[#334D66] mt-1 font-medium">
-            Target word:{' '}
-            <span className="font-display font-extrabold tracking-widest text-[#132238] px-2 py-0.5 rounded-md bg-[#E1EFF8] border border-[#C6DAEA]">
-              {targetWord}
-            </span>
-          </p>
+          {targetWord && (mode === 'practice' || won) ? (
+            <p className="text-sm text-[#334D66] mt-1 font-medium">
+              Target word:{' '}
+              <span className="font-display font-extrabold tracking-widest text-[#132238] px-2 py-0.5 rounded-md bg-[#E1EFF8] border border-[#C6DAEA]">
+                {targetWord}
+              </span>
+            </p>
+          ) : null}
         </div>
 
         {/* Compact Spoiler-Free Scorecard Preview */}

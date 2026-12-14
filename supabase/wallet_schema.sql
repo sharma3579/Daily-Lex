@@ -9,7 +9,7 @@
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
 -- -----------------------------------------------------------------------------
--- 1. Helper: Extract authenticated Telegram ID from Supabase JWT claims
+-- 1. Helper: Extract authenticated Telegram ID strictly from server-signed app_metadata
 -- -----------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION public.auth_telegram_id()
 RETURNS bigint
@@ -18,9 +18,7 @@ STABLE
 AS $$
   SELECT NULLIF(
     COALESCE(
-      auth.jwt() -> 'user_metadata' ->> 'telegram_id',
       auth.jwt() -> 'app_metadata' ->> 'telegram_id',
-      auth.jwt() ->> 'telegram_id',
       ''
     ),
     ''
@@ -66,6 +64,7 @@ ALTER TABLE public.players ADD COLUMN IF NOT EXISTS claimed_streak_milestones in
 ALTER TABLE public.players ADD COLUMN IF NOT EXISTS claimed_level_rewards integer[] NOT NULL DEFAULT '{}';
 ALTER TABLE public.players ADD COLUMN IF NOT EXISTS claimed_rank_rewards text[] NOT NULL DEFAULT '{}';
 ALTER TABLE public.players ADD COLUMN IF NOT EXISTS claimed_achievements text[] NOT NULL DEFAULT '{}';
+ALTER TABLE public.players ADD COLUMN IF NOT EXISTS auth_user_id uuid;
 
 DO $$
 BEGIN
@@ -652,6 +651,7 @@ SET search_path = public
 AS $$
 DECLARE
   v_tid bigint := public.auth_telegram_id();
+  v_ist_today date := (now() AT TIME ZONE 'Asia/Kolkata')::date;
   v_player public.players%ROWTYPE;
   v_base_coins integer := 30;
   v_awarded integer;
@@ -663,12 +663,16 @@ BEGIN
     RAISE EXCEPTION 'unauthorized';
   END IF;
 
+  IF p_puzzle_date IS NULL OR p_puzzle_date > v_ist_today OR p_puzzle_date < (v_ist_today - 1) THEN
+    RAISE EXCEPTION 'invalid_puzzle_date';
+  END IF;
+
   SELECT * INTO v_player FROM public.players WHERE telegram_id = v_tid FOR UPDATE;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'player_not_found';
   END IF;
 
-  IF v_player.last_daily_reward_date = p_puzzle_date THEN
+  IF v_player.last_daily_reward_date IS NOT NULL AND v_player.last_daily_reward_date >= p_puzzle_date THEN
     RETURN jsonb_build_object(
       'claimed', false,
       'coinsAwarded', 0,
@@ -679,7 +683,7 @@ BEGIN
 
   v_awarded := CASE WHEN COALESCE(p_doubled, false) THEN v_base_coins * 2 ELSE v_base_coins END;
   v_reason := CASE WHEN COALESCE(p_doubled, false) THEN 'daily_reward_2x' ELSE 'daily_reward' END;
-  v_key := COALESCE(NULLIF(BTRIM(p_idempotency_key), ''), 'daily_reward:' || p_puzzle_date::text);
+  v_key := 'daily_reward:' || p_puzzle_date::text;
 
   SELECT * INTO v_tx FROM public.apply_coin_transaction(
     v_tid,
@@ -851,6 +855,8 @@ DECLARE
   v_prog record;
   v_key text;
   v_tx record;
+  v_last_practice_at timestamptz;
+  v_daily_practice_count integer;
 BEGIN
   IF v_tid IS NULL THEN
     RAISE EXCEPTION 'unauthorized';
@@ -883,6 +889,33 @@ BEGIN
       'player', to_jsonb(v_player)
     );
   ELSIF p_action = 'practice_finish' THEN
+    v_key := COALESCE(NULLIF(BTRIM(p_idempotency_key), ''), 'practice_finish:' || gen_random_uuid()::text);
+
+    -- Enforce server-side anti-farming cooldown (5s) and daily cap (30/24h)
+    SELECT MAX(created_at), COUNT(*)::integer
+      INTO v_last_practice_at, v_daily_practice_count
+      FROM public.coin_transactions
+     WHERE telegram_id = v_tid
+       AND reason IN ('practice_win', 'practice_loss')
+       AND created_at >= (now() - interval '24 hours');
+
+    IF v_last_practice_at IS NOT NULL AND (now() - v_last_practice_at) < interval '5 seconds' THEN
+      RAISE EXCEPTION 'practice_rate_limited';
+    END IF;
+
+    IF COALESCE(v_daily_practice_count, 0) >= 30 THEN
+      RETURN jsonb_build_object(
+        'coinsDelta', 0,
+        'xpDelta', 0,
+        'levelUpCoinsAwarded', 0,
+        'newlyReachedLevel', NULL,
+        'newlyCompletedRanks', '[]'::jsonb,
+        'rankCoinsAwarded', 0,
+        'rankXpAwarded', 0,
+        'player', to_jsonb(v_player)
+      );
+    END IF;
+
     IF COALESCE(p_won, false) THEN
       v_coins_delta := CASE v_guesses
         WHEN 1 THEN 40
@@ -905,8 +938,6 @@ BEGIN
       v_xp_delta := 5;
     END IF;
 
-    v_key := COALESCE(NULLIF(BTRIM(p_idempotency_key), ''), 'practice_finish:' || gen_random_uuid()::text);
-
     SELECT * INTO v_tx FROM public.apply_coin_transaction(
       v_tid,
       CASE WHEN COALESCE(p_won, false) THEN 'practice_win' ELSE 'practice_loss' END,
@@ -914,6 +945,20 @@ BEGIN
       v_key,
       CASE WHEN COALESCE(p_won, false) THEN 'Practice puzzle solved' ELSE 'Practice puzzle finished' END
     );
+
+    IF NOT v_tx.applied THEN
+      SELECT * INTO v_player FROM public.players WHERE telegram_id = v_tid;
+      RETURN jsonb_build_object(
+        'coinsDelta', 0,
+        'xpDelta', 0,
+        'levelUpCoinsAwarded', 0,
+        'newlyReachedLevel', NULL,
+        'newlyCompletedRanks', '[]'::jsonb,
+        'rankCoinsAwarded', 0,
+        'rankXpAwarded', 0,
+        'player', to_jsonb(v_player)
+      );
+    END IF;
 
     v_prev_level := LEAST(100, GREATEST(v_player.level, public.lex_level_from_xp(v_player.xp)));
     IF v_prev_level >= 100 THEN
@@ -1152,9 +1197,17 @@ BEGIN
 END;
 $$;
 
+REVOKE ALL ON FUNCTION public.claim_progression_rewards(text[], integer[], integer[]) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.claim_daily_reward(date, boolean, text) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.purchase_store_item(text, text, text) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.credit_coin_pack(text, text) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.record_practice_action(text, boolean, text, integer) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.dev_wallet_action(text, integer, text) FROM PUBLIC, anon, authenticated;
+
 GRANT EXECUTE ON FUNCTION public.claim_progression_rewards(text[], integer[], integer[]) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.claim_daily_reward(date, boolean, text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.purchase_store_item(text, text, text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.credit_coin_pack(text, text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.record_practice_action(text, boolean, text, integer) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.dev_wallet_action(text, integer, text) TO authenticated;
+
+NOTIFY pgrst, 'reload schema';

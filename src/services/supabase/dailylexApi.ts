@@ -12,6 +12,7 @@ import {
 import { AVATAR_CATALOG, BOARD_THEMES } from '../../game/storeCatalog';
 import type { GuessBucket, GuessDistribution, UserStatsRecord } from '../storage/types';
 import { STORAGE_SCHEMA_VERSION } from '../storage/types';
+import { getTelegramInitData } from '../telegram/telegramApp';
 import { getSupabaseClient } from './client';
 
 export interface RawPlayerRow {
@@ -485,6 +486,56 @@ export async function extractReadableSupabaseError(
   return new Error(rawMessage || fallback);
 }
 
+function isEdgeFunctionUnavailable(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const errObj = error as { name?: string; message?: string; context?: unknown };
+  const msg = typeof errObj.message === 'string' ? errObj.message.toLowerCase() : '';
+  if (
+    errObj.name === 'FunctionsFetchError' ||
+    msg.includes('failed to send a request to the edge function')
+  ) {
+    return true;
+  }
+  const ctx = errObj.context as { status?: number } | undefined;
+  return ctx?.status === 404;
+}
+
+async function invokeVerifiedEdgeOrRpc<T>(
+  functionName: 'daily-guess' | 'daily-hint' | 'award-coins',
+  payload: Record<string, unknown>,
+  fallbackError: string,
+  rpcFallback: () => PromiseLike<{ data: unknown; error: unknown }>
+): Promise<T> {
+  const supabase = getSupabaseClient();
+  const initData = getTelegramInitData();
+
+  if (initData) {
+    const { data, error } = await supabase.functions.invoke<T>(functionName, {
+      body: {
+        ...payload,
+        initData,
+      },
+      headers: {
+        'x-telegram-init-data': initData,
+      },
+    });
+
+    if (!error) {
+      return data as T;
+    }
+
+    if (!isEdgeFunctionUnavailable(error)) {
+      throw await extractReadableSupabaseError(error, fallbackError);
+    }
+  }
+
+  const { data, error } = await rpcFallback();
+  if (error) {
+    throw await extractReadableSupabaseError(error, fallbackError);
+  }
+  return data as T;
+}
+
 export async function authenticateWithTelegram(options: {
   initData: string | null;
 }): Promise<TelegramAuthResponse> {
@@ -548,20 +599,22 @@ export async function claimDailyRewardRemote(
   lastDailyRewardDate: string | null;
 }> {
   const supabase = getSupabaseClient();
-  const { data, error } = await supabase.rpc('claim_daily_reward', {
-    p_puzzle_date: dateKey,
-    p_doubled: Boolean(options?.doubled),
-    p_idempotency_key: options?.idempotencyKey ?? null,
-  });
-  if (error) {
-    throw await extractReadableSupabaseError(error, 'Could not claim daily reward');
-  }
-  return data as {
-    claimed: boolean;
-    coinsAwarded: number;
-    coins: number;
-    lastDailyRewardDate: string | null;
-  };
+  return invokeVerifiedEdgeOrRpc(
+    'award-coins',
+    {
+      type: 'claim_daily_reward',
+      dateKey,
+      doubled: Boolean(options?.doubled),
+      idempotencyKey: options?.idempotencyKey ?? null,
+    },
+    'Could not claim daily reward',
+    () =>
+      supabase.rpc('claim_daily_reward', {
+        p_puzzle_date: dateKey,
+        p_doubled: Boolean(options?.doubled),
+        p_idempotency_key: options?.idempotencyKey ?? null,
+      })
+  );
 }
 
 export async function useDailyHintRemote(
@@ -575,20 +628,20 @@ export async function useDailyHintRemote(
   coins: number;
 }> {
   const supabase = getSupabaseClient();
-  const { data, error } = await supabase.rpc('use_daily_hint', {
-    p_puzzle_date: dateKey,
-    p_elapsed_seconds: Math.max(0, Math.floor(elapsedSeconds)),
-  });
-  if (error) {
-    throw await extractReadableSupabaseError(error, 'Could not reveal daily hint');
-  }
-  return data as {
-    colIndex: number;
-    letter: string;
-    hintedPositions: Record<string, string>;
-    hintsUsed: number;
-    coins: number;
-  };
+  const safeElapsed = Math.max(0, Math.floor(elapsedSeconds));
+  return invokeVerifiedEdgeOrRpc(
+    'daily-hint',
+    {
+      dateKey,
+      elapsedSeconds: safeElapsed,
+    },
+    'Could not reveal daily hint',
+    () =>
+      supabase.rpc('use_daily_hint', {
+        p_puzzle_date: dateKey,
+        p_elapsed_seconds: safeElapsed,
+      })
+  );
 }
 
 export interface SubmitDailyGuessResponse {
@@ -618,15 +671,10 @@ export async function submitDailyGuessRemote(
   elapsedSeconds: number
 ): Promise<SubmitDailyGuessResponse> {
   const supabase = getSupabaseClient();
-  const { data, error } = await supabase.rpc('submit_daily_guess', {
-    p_puzzle_date: dateKey,
-    p_guess: guess.trim().toUpperCase(),
-    p_elapsed_seconds: Math.max(1, Math.min(86400, Math.floor(elapsedSeconds))),
-  });
-  if (error) {
-    throw await extractReadableSupabaseError(error, 'Could not submit daily guess');
-  }
-  const raw = data as {
+  const normalizedGuess = guess.trim().toUpperCase();
+  const safeElapsed = Math.max(1, Math.min(86400, Math.floor(elapsedSeconds)));
+
+  const raw = await invokeVerifiedEdgeOrRpc<{
     puzzleNumber?: number;
     rowEvaluation: unknown[];
     guesses: string[];
@@ -645,7 +693,21 @@ export async function submitDailyGuessRemote(
     rankCoinsAwarded?: number;
     rankXpAwarded?: number;
     player?: RawPlayerRow;
-  };
+  }>(
+    'daily-guess',
+    {
+      dateKey,
+      guess: normalizedGuess,
+      elapsedSeconds: safeElapsed,
+    },
+    'Could not submit daily guess',
+    () =>
+      supabase.rpc('submit_daily_guess', {
+        p_puzzle_date: dateKey,
+        p_guess: normalizedGuess,
+        p_elapsed_seconds: safeElapsed,
+      })
+  );
   const parsedPuzzleNumber = parsePositivePuzzleNumber(raw.puzzleNumber);
   return {
     ...(parsedPuzzleNumber !== null ? { puzzleNumber: parsedPuzzleNumber } : {}),
@@ -712,15 +774,22 @@ export async function claimProgressionRewardsRemote(params: {
   milestones?: readonly number[];
 }): Promise<{ coinsAwarded: number; player: RawPlayerRow }> {
   const supabase = getSupabaseClient();
-  const { data, error } = await supabase.rpc('claim_progression_rewards', {
-    p_achievement_ids: params.achievementIds ?? [],
-    p_levels: params.levels ?? [],
-    p_milestones: params.milestones ?? [],
-  });
-  if (error) {
-    throw await extractReadableSupabaseError(error, 'Could not sync progression rewards');
-  }
-  return data as { coinsAwarded: number; player: RawPlayerRow };
+  return invokeVerifiedEdgeOrRpc(
+    'award-coins',
+    {
+      type: 'claim_progression_rewards',
+      achievementIds: params.achievementIds ?? [],
+      levels: params.levels ?? [],
+      milestones: params.milestones ?? [],
+    },
+    'Could not sync progression rewards',
+    () =>
+      supabase.rpc('claim_progression_rewards', {
+        p_achievement_ids: params.achievementIds ?? [],
+        p_levels: params.levels ?? [],
+        p_milestones: params.milestones ?? [],
+      })
+  );
 }
 
 export async function equipCosmeticRemote(
@@ -756,14 +825,23 @@ export async function recordPracticeActionRemote(
   guessesUsed = 4
 ): Promise<RecordPracticeActionResponse> {
   const supabase = getSupabaseClient();
-  const { data, error } = await supabase.rpc('record_practice_action', {
-    p_action: action,
-    p_won: won,
-    p_idempotency_key: idempotencyKey ?? null,
-    p_guesses_used: Math.max(1, Math.min(6, Math.floor(guessesUsed))),
-  });
-  if (error) {
-    throw await extractReadableSupabaseError(error, 'Could not save practice progress');
-  }
-  return data as RecordPracticeActionResponse;
+  const safeGuesses = Math.max(1, Math.min(6, Math.floor(guessesUsed)));
+  return invokeVerifiedEdgeOrRpc(
+    'award-coins',
+    {
+      type: 'record_practice_action',
+      action,
+      won,
+      idempotencyKey: idempotencyKey ?? null,
+      guessesUsed: safeGuesses,
+    },
+    'Could not save practice progress',
+    () =>
+      supabase.rpc('record_practice_action', {
+        p_action: action,
+        p_won: won,
+        p_idempotency_key: idempotencyKey ?? null,
+        p_guesses_used: safeGuesses,
+      })
+  );
 }
