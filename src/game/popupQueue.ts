@@ -1,10 +1,18 @@
-export type ActiveQueuedPopupType = 'streak' | 'level_up' | 'rank_up' | 'achievement';
+export type ActiveQueuedPopupType =
+  | 'streak'
+  | 'level_up'
+  | 'rank_up'
+  | 'invite_welcome'
+  | 'invite_joined'
+  | 'achievement';
 
 export interface PopupQueueStateInput {
   hasPendingStreak: boolean;
   hasActiveStreak: boolean;
   hasLevelUp: boolean;
   hasRankUp: boolean;
+  hasInviteWelcome?: boolean;
+  hasInviterJoined?: boolean;
   hasActiveAchievement: boolean;
   hasQueuedAchievement: boolean;
   gameStatus: string;
@@ -22,7 +30,9 @@ export interface PopupQueueStateInput {
  * 1. Streak (Freeze Used / Fresh Start Today)
  * 2. Level-Up
  * 3. Rank-Up
- * 4. Achievement Unlocked
+ * 4. Invite Welcome Bonus (25 coins for friend)
+ * 5. Inviter Joined Reward (30 coins / combined)
+ * 6. Achievement Unlocked
  *
  * Defers while the player is actively typing on the puzzle board or interacting with
  * gameplay/blocking dialogs (Outcome, Help, Hint Confirm, Ad, Not Enough Coins).
@@ -50,6 +60,12 @@ export function resolveActiveNotificationPopup(
   if (input.hasRankUp) {
     return 'rank_up';
   }
+  if (input.hasInviteWelcome) {
+    return 'invite_welcome';
+  }
+  if (input.hasInviterJoined) {
+    return 'invite_joined';
+  }
   if (input.hasActiveAchievement) {
     return 'achievement';
   }
@@ -58,7 +74,7 @@ export function resolveActiveNotificationPopup(
 
 /**
  * Returns true only when it is safe to promote the next queued achievement into view.
- * Prevents achievements from popping while Streak, Level-Up, Rank-Up, or higher-priority
+ * Prevents achievements from popping while Streak, Level-Up, Rank-Up, Invite, or higher-priority
  * modals are still pending or open.
  */
 export function canDequeueNextAchievement(input: PopupQueueStateInput): boolean {
@@ -71,6 +87,8 @@ export function canDequeueNextAchievement(input: PopupQueueStateInput): boolean 
     input.hasActiveStreak ||
     input.hasLevelUp ||
     input.hasRankUp ||
+    input.hasInviteWelcome ||
+    input.hasInviterJoined ||
     input.gameStatus === 'playing' ||
     input.showOutcomeModal ||
     input.showHelp ||

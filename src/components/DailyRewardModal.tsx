@@ -10,6 +10,8 @@ interface DailyRewardModalProps {
   completedDays?: readonly DailyRewardDay[];
   dayCoins: number;
   doubleCoins: number;
+  isPreviewMode?: boolean;
+  onPreviewBlocked?: () => void;
   onClaim: (options: {
     day: DailyRewardDay;
     coinsAwarded: number;
@@ -43,6 +45,8 @@ export function DailyRewardModal({
   activeDay = 1,
   dayCoins,
   doubleCoins,
+  isPreviewMode = false,
+  onPreviewBlocked,
   onClaim,
   onCompleteClose,
   onDismiss,
@@ -107,6 +111,11 @@ export function DailyRewardModal({
   );
 
   const handleWatchAdToDouble = useCallback(async () => {
+    if (isPreviewMode) {
+      onPreviewBlocked?.();
+      onDismiss();
+      return;
+    }
     if (isBusy || adInFlightRef.current) return;
     adInFlightRef.current = true;
     setAdNotice(null);
@@ -147,7 +156,7 @@ export function DailyRewardModal({
       setIsLoadingAd(false);
       setAdNotice('Ad unavailable right now. Try again or claim 1x coins.');
     }
-  }, [isBusy, onClaim, activeDay, doubleCoins, onCompleteClose]);
+  }, [isPreviewMode, onPreviewBlocked, onDismiss, isBusy, onClaim, activeDay, doubleCoins, onCompleteClose]);
 
   return (
     <div

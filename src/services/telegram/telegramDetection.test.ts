@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { detectTelegramEnvironment } from './telegramDetection';
+import {
+  detectTelegramEnvironment,
+  hasNonEmptyTelegramInitData,
+  shouldEnablePreviewMode,
+} from './telegramDetection';
 import { openTelegramLinkOrWindow } from './telegramApp';
 
 const SAMPLE_USER_JSON = JSON.stringify({
@@ -151,4 +155,17 @@ test('openTelegramLinkOrWindow falls back to window.open when Telegram.WebApp is
   } finally {
     (globalThis as unknown as { window: unknown }).window = originalWindow;
   }
+});
+
+test('hasNonEmptyTelegramInitData and shouldEnablePreviewMode strictly distinguish Telegram from browser preview', () => {
+  assert.equal(hasNonEmptyTelegramInitData(null), false);
+  assert.equal(hasNonEmptyTelegramInitData(undefined), false);
+  assert.equal(hasNonEmptyTelegramInitData(''), false);
+  assert.equal(hasNonEmptyTelegramInitData('   '), false);
+  assert.equal(hasNonEmptyTelegramInitData(SAMPLE_INIT_DATA), true);
+
+  assert.equal(shouldEnablePreviewMode(null), true);
+  assert.equal(shouldEnablePreviewMode(''), true);
+  assert.equal(shouldEnablePreviewMode('   '), true);
+  assert.equal(shouldEnablePreviewMode(SAMPLE_INIT_DATA), false);
 });

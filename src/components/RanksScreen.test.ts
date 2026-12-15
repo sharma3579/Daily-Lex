@@ -7,13 +7,19 @@ function readComponent(relPath: string): string {
   return readFileSync(resolve(process.cwd(), relPath), 'utf-8');
 }
 
-test('TitleScreen makes only the top header rank badge tappable to open the Rank screen', () => {
+test('TitleScreen keeps top rank badge tappable, removes Home XP bar and Rankings button, and makes Practice Mode full width', () => {
   const source = readComponent('src/components/TitleScreen.tsx');
 
   assert.match(source, /onOpenRanks\?:\s*\(\)\s*=>\s*void/);
   assert.match(source, /<button[\s\S]*?data-testid="title-rank"[\s\S]*?onClick=\{\(\)\s*=>\s*onOpenRanks\?\.\(\)\}/);
-  assert.match(source, /data-testid="home-xp-section"/);
-  assert.doesNotMatch(source, /home-xp-section[\s\S]*onOpenRanks/);
+  assert.doesNotMatch(source, /data-testid="home-xp-section"/);
+  assert.doesNotMatch(source, /data-testid="home-rank-name"/);
+  assert.doesNotMatch(source, /data-testid="home-xp-bar"/);
+  assert.match(source, /Next puzzle in/);
+  assert.match(source, /-Day Milestone/);
+  assert.doesNotMatch(source, />Rankings</);
+  assert.match(source, /className="w-full inline-flex items-center justify-center[\s\S]*?Practice Mode/);
+  assert.match(source, /data-testid="nav-leaderboard-tab"[\s\S]*?onClick=\{onOpenLeaderboard\}/);
 });
 
 test('ProfileScreen removes the large rank card and View Ranks button and keeps a small tappable rank badge next to avatar', () => {

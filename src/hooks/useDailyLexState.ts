@@ -56,18 +56,30 @@ import {
   removePendingSyncOperation,
 } from '../services/storage/pendingSyncQueue';
 import { STORAGE_SCHEMA_VERSION, UserStatsRecord } from '../services/storage/types';
-import { ensureTelegramWebAppReady } from '../services/telegram/telegramApp';
+import {
+  ensureTelegramWebAppReady,
+  hasNonEmptyTelegramInitData,
+} from '../services/telegram/telegramApp';
+import {
+  PREVIEW_BLOCKED_MESSAGE,
+  buildPreviewBootstrapState,
+  buildPreviewInvitesOverview,
+  syncPreviewModeFromInitData,
+} from '../services/preview/previewMode';
 import { isSupabaseConfigured } from '../services/supabase/client';
 import {
   DailyRemoteSessionState,
+  InvitesOverviewResponse,
   RawPlayerRow,
   SubmitDailyGuessResponse,
   authenticateWithTelegram,
   claimDailyRewardRemote,
   claimProgressionRewardsRemote,
   equipCosmeticRemote,
+  fetchMyInvites,
   fetchPlayerBootstrap,
   mapRawPlayerToProfile,
+  markInviteNotificationsSeenRemote,
   purchaseStoreItemRemote,
   recordPracticeActionRemote,
   submitDailyGuessRemote,
@@ -90,6 +102,11 @@ export interface RankUpNotification {
   newRankName: string;
   bonusXp: number;
   bonusCoins: number;
+}
+
+export interface InviterJoinedNotification {
+  coinsAwarded: number;
+  friendsCount: number;
 }
 
 function createInitialStatsRecord(): UserStatsRecord {
@@ -216,10 +233,20 @@ export function useDailyLexState() {
   >([]);
   const [levelUpNotification, setLevelUpNotification] = useState<LevelUpNotification | null>(null);
   const [rankUpNotification, setRankUpNotification] = useState<RankUpNotification | null>(null);
+  const [inviteCode, setInviteCode] = useState<string>('');
+  const [invitesOverview, setInvitesOverview] = useState<InvitesOverviewResponse | null>(null);
+  const [isLoadingInvites, setIsLoadingInvites] = useState<boolean>(false);
+  const [inviteWelcomeCoins, setInviteWelcomeCoins] = useState<number | null>(null);
+  const [inviterJoinedNotification, setInviterJoinedNotification] =
+    useState<InviterJoinedNotification | null>(null);
+  const [isPreviewMode, setIsPreviewMode] = useState<boolean>(false);
+  const [previewBlockedMessage, setPreviewBlockedMessage] = useState<string | null>(null);
 
   const playerIdRef = useRef<string | null>(null);
   const rawProfileRef = useRef<UserStatsRecord>(rawProfile);
   const authStatusRef = useRef(authStatus);
+  const previewModeRef = useRef<boolean>(false);
+  const previewToastTimerRef = useRef<number | null>(null);
   const isFlushingRef = useRef(false);
   const failurePopupShownRef = useRef(false);
   const pendingInteractiveRetryRef = useRef<(() => Promise<boolean>) | null>(null);
@@ -233,6 +260,26 @@ export function useDailyLexState() {
     authStatusRef.current = authStatus;
   }, [authStatus]);
 
+  useEffect(() => {
+    return () => {
+      if (previewToastTimerRef.current !== null) {
+        window.clearTimeout(previewToastTimerRef.current);
+      }
+    };
+  }, []);
+
+  const notifyPreviewBlocked = useCallback((): string => {
+    setPreviewBlockedMessage(PREVIEW_BLOCKED_MESSAGE);
+    if (previewToastTimerRef.current !== null) {
+      window.clearTimeout(previewToastTimerRef.current);
+    }
+    previewToastTimerRef.current = window.setTimeout(() => {
+      previewToastTimerRef.current = null;
+      setPreviewBlockedMessage(null);
+    }, 2500);
+    return PREVIEW_BLOCKED_MESSAGE;
+  }, []);
+
   const clearSaveError = useCallback(() => {
     setSaveError(null);
   }, []);
@@ -240,7 +287,9 @@ export function useDailyLexState() {
   const persistProfileLocally = useCallback((nextProfile: UserStatsRecord) => {
     rawProfileRef.current = nextProfile;
     setRawProfile(nextProfile);
-    storageRepository.saveProfileSync(nextProfile);
+    if (!previewModeRef.current) {
+      storageRepository.saveProfileSync(nextProfile);
+    }
   }, []);
 
   const notifySaveFailureOnce = useCallback(() => {
@@ -267,6 +316,41 @@ export function useDailyLexState() {
 
   const dismissRankUpNotification = useCallback(() => {
     setRankUpNotification(null);
+  }, []);
+
+  const dismissInviteWelcomeCoins = useCallback(() => {
+    setInviteWelcomeCoins(null);
+  }, []);
+
+  const dismissInviterJoinedNotification = useCallback(() => {
+    setInviterJoinedNotification(null);
+    if (!previewModeRef.current && authStatusRef.current === 'authenticated') {
+      void markInviteNotificationsSeenRemote().catch(() => {
+        // Non-fatal if offline; server clears on next dismissal
+      });
+    }
+  }, []);
+
+  const refreshInvites = useCallback(async () => {
+    if (previewModeRef.current) {
+      const preview = buildPreviewInvitesOverview();
+      setInvitesOverview(preview);
+      if (preview.inviteCode) setInviteCode(preview.inviteCode);
+      return;
+    }
+    if (authStatusRef.current !== 'authenticated') return;
+    setIsLoadingInvites(true);
+    try {
+      const data = await fetchMyInvites();
+      setInvitesOverview(data);
+      if (data.inviteCode) {
+        setInviteCode(data.inviteCode);
+      }
+    } catch {
+      // Keep previous cached overview if transient network failure occurs
+    } finally {
+      setIsLoadingInvites(false);
+    }
   }, []);
 
   const queueLevelUpPopupIfNeeded = useCallback(
@@ -323,6 +407,15 @@ export function useDailyLexState() {
       levelUpCoinsAwarded: number;
       newlyCompletedRanks: RankCompletionAward[];
     }> => {
+      if (previewModeRef.current) {
+        return {
+          nextProfile: baseProfile,
+          unlockedAchievements: [],
+          newlyReachedLevel: null,
+          levelUpCoinsAwarded: 0,
+          newlyCompletedRanks: [],
+        };
+      }
       const normalizedKey = playerKey?.trim() || null;
       const stored = ACHIEVEMENTS_ENABLED
         ? loadAchievementsRecord(normalizedKey)
@@ -500,6 +593,7 @@ export function useDailyLexState() {
 
   const flushPendingSyncQueue = useCallback(
     async (options?: { interactive?: boolean }): Promise<boolean> => {
+      if (previewModeRef.current) return false;
       if (isFlushingRef.current) return false;
       if (authStatusRef.current !== 'authenticated') return false;
 
@@ -651,29 +745,46 @@ export function useDailyLexState() {
       setAuthError(null);
       setSaveError(null);
 
-      if (!isSupabaseConfigured()) {
-        setAuthStatus('error');
-        setAuthError(
-          'Backend configuration is incomplete. Please verify VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY.'
-        );
-        return;
-      }
-
       const telegramCheck = await ensureTelegramWebAppReady();
       const initData = telegramCheck.initData;
-      if (!initData) {
-        playerIdRef.current = null;
-        setPlayerIdentity(null);
-        setRawProfile(createInitialStatsRecord());
-        setDailySession(null);
+      const enablePreview = syncPreviewModeFromInitData(initData);
+
+      if (enablePreview || !hasNonEmptyTelegramInitData(initData)) {
+        previewModeRef.current = true;
+        setIsPreviewMode(true);
+        setPreviewBlockedMessage(null);
+        const previewBootstrap = buildPreviewBootstrapState(targetDateKey);
+        playerIdRef.current = previewBootstrap.telegramId;
+        setPlayerIdentity({
+          telegramId: previewBootstrap.telegramId,
+          displayName: previewBootstrap.displayName,
+        });
+        setPendingSyncCount(0);
+        rawProfileRef.current = previewBootstrap.profile;
+        setRawProfile(previewBootstrap.profile);
+        setDailySession(previewBootstrap.dailySession);
         setAchievementsRecord(createEmptyAchievementsRecord());
         setBackgroundUnlockedAchievements([]);
         setLevelUpNotification(null);
         setRankUpNotification(null);
-        setAuthStatus('auth_required');
+        setInviteCode(previewBootstrap.inviteSummary.inviteCode);
+        setInvitesOverview(buildPreviewInvitesOverview());
+        setInviteWelcomeCoins(null);
+        setInviterJoinedNotification(null);
+        setSaveFailedModalOpen(false);
+        setAuthStatus('authenticated');
+        authStatusRef.current = 'authenticated';
+        return;
+      }
+
+      previewModeRef.current = false;
+      setIsPreviewMode(false);
+      setPreviewBlockedMessage(null);
+
+      if (!isSupabaseConfigured()) {
+        setAuthStatus('error');
         setAuthError(
-          telegramCheck.failureReason ??
-            'Telegram WebApp initData is missing. Open DailyLex inside Telegram.'
+          'Backend configuration is incomplete. Please verify VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY.'
         );
         return;
       }
@@ -690,6 +801,18 @@ export function useDailyLexState() {
           telegramId: resolvedId,
           displayName: bootstrap.displayName || authRes.displayName || 'Player',
         });
+        setInviteCode(bootstrap.inviteSummary.inviteCode);
+        if (
+          bootstrap.inviteSummary.pendingInviterCoins > 0 &&
+          bootstrap.inviteSummary.pendingInviterCount > 0
+        ) {
+          setInviterJoinedNotification({
+            coinsAwarded: bootstrap.inviteSummary.pendingInviterCoins,
+            friendsCount: bootstrap.inviteSummary.pendingInviterCount,
+          });
+        } else {
+          setInviterJoinedNotification(null);
+        }
         await hydrateBootstrapState(
           resolvedId,
           bootstrap.profile,
@@ -711,6 +834,10 @@ export function useDailyLexState() {
         setBackgroundUnlockedAchievements([]);
         setLevelUpNotification(null);
         setRankUpNotification(null);
+        setInviteCode('');
+        setInvitesOverview(null);
+        setInviteWelcomeCoins(null);
+        setInviterJoinedNotification(null);
         setAuthStatus('error');
         setAuthError(message);
       }
@@ -754,6 +881,16 @@ export function useDailyLexState() {
       dateKey: string
     ): Promise<{ puzzleNumber: number; dateKey: string } | null> => {
       if (authStatus !== 'authenticated') return null;
+      if (previewModeRef.current) {
+        const previewBootstrap = buildPreviewBootstrapState(dateKey);
+        rawProfileRef.current = previewBootstrap.profile;
+        setRawProfile(previewBootstrap.profile);
+        setDailySession(previewBootstrap.dailySession);
+        return {
+          puzzleNumber: previewBootstrap.puzzleNumber,
+          dateKey: previewBootstrap.dailySession.dateKey,
+        };
+      }
       if (isDeviceOffline()) return null;
       try {
         const bootstrap = await fetchPlayerBootstrap(dateKey);
@@ -762,6 +899,18 @@ export function useDailyLexState() {
           telegramId: bootstrap.telegramId,
           displayName: bootstrap.displayName || 'Player',
         });
+        if (bootstrap.inviteSummary.inviteCode) {
+          setInviteCode(bootstrap.inviteSummary.inviteCode);
+        }
+        if (
+          bootstrap.inviteSummary.pendingInviterCoins > 0 &&
+          bootstrap.inviteSummary.pendingInviterCount > 0
+        ) {
+          setInviterJoinedNotification({
+            coinsAwarded: bootstrap.inviteSummary.pendingInviterCoins,
+            friendsCount: bootstrap.inviteSummary.pendingInviterCount,
+          });
+        }
         await hydrateBootstrapState(
           bootstrap.telegramId,
           bootstrap.profile,
@@ -795,7 +944,11 @@ export function useDailyLexState() {
       dateKey: string,
       coinsAwarded?: number,
       doubled = false
-    ): Promise<{ claimed: boolean; coinsAwarded: number }> => {
+    ): Promise<{ claimed: boolean; coinsAwarded: number; blockedByPreview?: boolean }> => {
+      if (previewModeRef.current) {
+        notifyPreviewBlocked();
+        return { claimed: false, coinsAwarded: 0, blockedByPreview: true };
+      }
       const lockKey = `claim_daily_reward:${dateKey}`;
       if (actionLockRef.current.has(lockKey)) {
         return { claimed: false, coinsAwarded: 0 };
@@ -867,11 +1020,15 @@ export function useDailyLexState() {
         actionLockRef.current.delete(lockKey);
       }
     },
-    [enqueueAndNotifySaveFailure, persistProfileLocally]
+    [enqueueAndNotifySaveFailure, notifyPreviewBlocked, persistProfileLocally]
   );
 
   const requestDailyHint = useCallback(
     async (dateKey: string, elapsedSeconds: number) => {
+      if (previewModeRef.current) {
+        const msg = notifyPreviewBlocked();
+        return { success: false as const, error: msg };
+      }
       const lockKey = `request_daily_hint:${dateKey}`;
       if (actionLockRef.current.has(lockKey)) {
         return { success: false as const, error: 'Hint request already in progress.' };
@@ -964,7 +1121,7 @@ export function useDailyLexState() {
         actionLockRef.current.delete(lockKey);
       }
     },
-    [notifySaveFailureOnce, persistProfileLocally]
+    [notifyPreviewBlocked, notifySaveFailureOnce, persistProfileLocally]
   );
 
   const submitDailyGuess = useCallback(
@@ -981,6 +1138,10 @@ export function useDailyLexState() {
         }
       | { success: false; error: string }
     > => {
+      if (previewModeRef.current) {
+        const msg = notifyPreviewBlocked();
+        return { success: false as const, error: msg };
+      }
       const attemptRemoteSubmit = async () => {
         const previousProfile = rawProfileRef.current;
         const previousLevel = Math.max(
@@ -1070,6 +1231,13 @@ export function useDailyLexState() {
               ? prog.newlyCompletedRanks
               : res.newlyCompletedRanks ?? [];
           queueRankUpPopupIfNeeded(finalCompletedRanks);
+
+          if (
+            typeof res.inviteWelcomeBonusCoins === 'number' &&
+            res.inviteWelcomeBonusCoins > 0
+          ) {
+            setInviteWelcomeCoins(res.inviteWelcomeBonusCoins);
+          }
         }
 
         if (res.finished) {
@@ -1157,6 +1325,7 @@ export function useDailyLexState() {
     },
     [
       dailySession?.hintsUsed,
+      notifyPreviewBlocked,
       notifySaveFailureOnce,
       persistProfileLocally,
       queueLevelUpPopupIfNeeded,
@@ -1167,6 +1336,10 @@ export function useDailyLexState() {
 
   // Fail-closed spend: NEVER deduct local coins or reveal hint if offline or remote save fails
   const spendPracticeHintCoins = useCallback(async (): Promise<boolean> => {
+    if (previewModeRef.current) {
+      notifyPreviewBlocked();
+      return false;
+    }
     const lockKey = 'spend_practice_hint';
     if (actionLockRef.current.has(lockKey)) {
       return false;
@@ -1212,13 +1385,17 @@ export function useDailyLexState() {
     } finally {
       actionLockRef.current.delete(lockKey);
     }
-  }, [notifySaveFailureOnce, persistProfileLocally]);
+  }, [notifyPreviewBlocked, notifySaveFailureOnce, persistProfileLocally]);
 
   const recordPracticeFinish = useCallback(
     async (
       won: boolean,
       guessesUsed: number = won ? 4 : 6
     ): Promise<{ coinsEarned: number; xpEarned: number } | null> => {
+      if (previewModeRef.current) {
+        notifyPreviewBlocked();
+        return null;
+      }
       const lockKey = 'record_practice_finish';
       if (actionLockRef.current.has(lockKey)) {
         return null;
@@ -1319,6 +1496,7 @@ export function useDailyLexState() {
     },
     [
       enqueueAndNotifySaveFailure,
+      notifyPreviewBlocked,
       persistProfileLocally,
       queueLevelUpPopupIfNeeded,
       queueRankUpPopupIfNeeded,
@@ -1330,6 +1508,10 @@ export function useDailyLexState() {
     async (
       themeId: BoardThemeId
     ): Promise<{ success: boolean; error?: StorePurchaseError }> => {
+      if (previewModeRef.current) {
+        notifyPreviewBlocked();
+        return { success: false, error: 'save_failed' };
+      }
       const lockKey = `purchase_theme:${themeId}`;
       if (actionLockRef.current.has(lockKey)) {
         return { success: false, error: 'save_failed' };
@@ -1380,11 +1562,15 @@ export function useDailyLexState() {
         actionLockRef.current.delete(lockKey);
       }
     },
-    [notifySaveFailureOnce, persistProfileLocally]
+    [notifyPreviewBlocked, notifySaveFailureOnce, persistProfileLocally]
   );
 
   const equipTheme = useCallback(
     (themeId: BoardThemeId): boolean => {
+      if (previewModeRef.current) {
+        notifyPreviewBlocked();
+        return false;
+      }
       const current = rawProfileRef.current;
       const localEquip = selectTheme(current, themeId);
       if (!localEquip.success) {
@@ -1421,7 +1607,7 @@ export function useDailyLexState() {
         });
       return true;
     },
-    [enqueueAndNotifySaveFailure, persistProfileLocally]
+    [enqueueAndNotifySaveFailure, notifyPreviewBlocked, persistProfileLocally]
   );
 
   // Fail-closed Store Avatar purchase: never deduct locally on failure or offline
@@ -1429,6 +1615,10 @@ export function useDailyLexState() {
     async (
       avatarId: AvatarId
     ): Promise<{ success: boolean; error?: StorePurchaseError }> => {
+      if (previewModeRef.current) {
+        notifyPreviewBlocked();
+        return { success: false, error: 'save_failed' };
+      }
       const lockKey = `purchase_avatar:${avatarId}`;
       if (actionLockRef.current.has(lockKey)) {
         return { success: false, error: 'save_failed' };
@@ -1479,11 +1669,15 @@ export function useDailyLexState() {
         actionLockRef.current.delete(lockKey);
       }
     },
-    [notifySaveFailureOnce, persistProfileLocally]
+    [notifyPreviewBlocked, notifySaveFailureOnce, persistProfileLocally]
   );
 
   const equipAvatar = useCallback(
     async (avatarId: AvatarId): Promise<boolean> => {
+      if (previewModeRef.current) {
+        notifyPreviewBlocked();
+        return false;
+      }
       const current = rawProfileRef.current;
       const localEquip = selectAvatar(current, avatarId);
       if (!localEquip.success) {
@@ -1521,7 +1715,7 @@ export function useDailyLexState() {
         return true;
       }
     },
-    [enqueueAndNotifySaveFailure, persistProfileLocally]
+    [enqueueAndNotifySaveFailure, notifyPreviewBlocked, persistProfileLocally]
   );
 
   // Fail-closed Streak Freeze purchase: never deduct locally on failure or offline
@@ -1529,6 +1723,10 @@ export function useDailyLexState() {
     success: boolean;
     error?: StorePurchaseError;
   }> => {
+    if (previewModeRef.current) {
+      notifyPreviewBlocked();
+      return { success: false, error: 'save_failed' };
+    }
     const lockKey = 'purchase_streak_freeze';
     if (actionLockRef.current.has(lockKey)) {
       return { success: false, error: 'save_failed' };
@@ -1577,20 +1775,26 @@ export function useDailyLexState() {
     } finally {
       actionLockRef.current.delete(lockKey);
     }
-  }, [notifySaveFailureOnce, persistProfileLocally]);
+  }, [notifyPreviewBlocked, notifySaveFailureOnce, persistProfileLocally]);
 
   // Coin Packs are paused ("Coming Soon") until payment integration is live
   const purchaseCoinPack = useCallback(
     async (
       _packId: string
     ): Promise<{ success: boolean; coinsAdded?: number; error?: StorePurchaseError }> => {
+      if (previewModeRef.current) {
+        notifyPreviewBlocked();
+      }
       return { success: false, error: 'save_failed' };
     },
-    []
+    [notifyPreviewBlocked]
   );
 
   const checkAndReconcileStreak = useCallback(
     async (dateKey: string): Promise<StreakNotificationEvent> => {
+      if (previewModeRef.current) {
+        return { type: 'none' };
+      }
       const current = rawProfileRef.current;
       const { nextProfile, event } = evaluateStreakReconciliation(current, dateKey);
 
@@ -1606,6 +1810,9 @@ export function useDailyLexState() {
   return {
     authStatus,
     authError,
+    isPreviewMode,
+    previewBlockedMessage,
+    notifyPreviewBlocked,
     isSaving,
     saveError,
     clearSaveError,
@@ -1624,6 +1831,14 @@ export function useDailyLexState() {
     dismissLevelUpNotification,
     rankUpNotification,
     dismissRankUpNotification,
+    inviteCode,
+    invitesOverview,
+    isLoadingInvites,
+    refreshInvites,
+    inviteWelcomeCoins,
+    dismissInviteWelcomeCoins,
+    inviterJoinedNotification,
+    dismissInviterJoinedNotification,
     winRate,
     levelInfo,
     authenticateAndLoad,

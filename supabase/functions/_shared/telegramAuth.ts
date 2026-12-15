@@ -9,6 +9,7 @@ export interface VerifiedTelegramUser {
   username?: string;
   displayName: string;
   authDate: number;
+  startParam?: string;
 }
 
 export interface VerifyTelegramInitDataOptions {
@@ -152,6 +153,9 @@ export async function verifyTelegramInitData(
     typeof parsedUser.username === 'string' && parsedUser.username.trim()
       ? parsedUser.username.trim()
       : undefined;
+  const startParamRaw = params.get('start_param');
+  const startParam =
+    typeof startParamRaw === 'string' && startParamRaw.trim() ? startParamRaw.trim() : undefined;
 
   return {
     telegramId: String(numericId),
@@ -161,5 +165,6 @@ export async function verifyTelegramInitData(
     username,
     displayName: buildTelegramDisplayName(parsedUser),
     authDate,
+    ...(startParam ? { startParam } : {}),
   };
 }

@@ -36,6 +36,7 @@ export type GameStatus =
   | 'result'
   | 'profile'
   | 'ranks'
+  | 'invite'
   | 'leaderboard'
   | 'settings';
 export type GameMode = 'daily' | 'practice';

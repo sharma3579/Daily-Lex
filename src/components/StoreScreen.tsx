@@ -320,9 +320,11 @@ export function StoreScreen({
                         type="button"
                         data-testid={`theme-action-${theme.id}`}
                         aria-pressed={isActive}
-                        onClick={() => {
-                          onEquipTheme(theme.id);
-                          showNotice(`${theme.name} theme active`);
+                        onClick={async () => {
+                          const equipped = await onEquipTheme(theme.id);
+                          if (equipped) {
+                            showNotice(`${theme.name} theme active`);
+                          }
                         }}
                         className={`w-full min-h-[44px] rounded-[12px] font-home-body text-[13px] font-bold transition-all active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3] ${
                           isActive
@@ -344,9 +346,11 @@ export function StoreScreen({
                             price: theme.price,
                             canEquip: true,
                             onConfirm: () => onPurchaseTheme(theme.id),
-                            onEquip: () => {
-                              onEquipTheme(theme.id);
-                              showNotice(`${theme.name} theme active`);
+                            onEquip: async () => {
+                              const equipped = await onEquipTheme(theme.id);
+                              if (equipped) {
+                                showNotice(`${theme.name} theme active`);
+                              }
                             },
                           })
                         }
@@ -485,10 +489,12 @@ export function StoreScreen({
                         ? `${avatar.name} avatar, ${avatar.freeByDefault ? 'Free' : 'Owned'}`
                         : `Locked ${avatar.name} avatar, ${avatar.price} coins`
                     }
-                    onClick={() => {
+                    onClick={async () => {
                       if (isOwned) {
-                        onEquipAvatar(avatar.id);
-                        showNotice(`${avatar.name} avatar equipped!`);
+                        const equipped = await onEquipAvatar(avatar.id);
+                        if (equipped) {
+                          showNotice(`${avatar.name} avatar equipped!`);
+                        }
                       } else {
                         requestCoinPurchase({
                           itemKind: 'avatar',
@@ -498,9 +504,11 @@ export function StoreScreen({
                           price: avatar.price,
                           canEquip: true,
                           onConfirm: () => onPurchaseAvatar(avatar.id),
-                          onEquip: () => {
-                            onEquipAvatar(avatar.id);
-                            showNotice(`${avatar.name} avatar equipped!`);
+                          onEquip: async () => {
+                            const equipped = await onEquipAvatar(avatar.id);
+                            if (equipped) {
+                              showNotice(`${avatar.name} avatar equipped!`);
+                            }
                           },
                         });
                       }

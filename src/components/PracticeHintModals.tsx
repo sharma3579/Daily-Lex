@@ -23,6 +23,8 @@ interface PracticeHintChoiceModalProps {
   cost?: number;
   maxHints?: number;
   isTopModal?: boolean;
+  isPreviewMode?: boolean;
+  onPreviewBlocked?: () => void;
   onSpendCoins: () => Promise<boolean> | boolean;
   onGrantAdHint: () => Promise<boolean> | boolean;
   onClose: () => void;
@@ -35,6 +37,8 @@ export function PracticeHintChoiceModal({
   cost = HINT_COST,
   maxHints = PRACTICE_MAX_HINTS,
   isTopModal = true,
+  isPreviewMode = false,
+  onPreviewBlocked,
   onSpendCoins,
   onGrantAdHint,
   onClose,
@@ -127,6 +131,11 @@ export function PracticeHintChoiceModal({
   }, [summary.canAfford, isBusy, onSpendCoins, onInsufficientCoins]);
 
   const handleWatchAdClick = useCallback(async () => {
+    if (isPreviewMode) {
+      onPreviewBlocked?.();
+      onCloseRef.current();
+      return;
+    }
     if (isClosingRef.current || isBusy || inFlightRef.current) {
       return;
     }
@@ -162,7 +171,7 @@ export function PracticeHintChoiceModal({
       setIsLoadingAd(false);
       setAdNotice('Ad unavailable right now. Try again or use 75 coins.');
     }
-  }, [isBusy, onGrantAdHint]);
+  }, [isPreviewMode, onPreviewBlocked, isBusy, onGrantAdHint]);
 
   return (
     <div

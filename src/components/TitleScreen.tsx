@@ -1,16 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  Award,
-  BarChart3,
   Clock,
   Flame,
   Gift,
-  History,
   Home,
   Play,
   Settings,
   Store,
   Trophy,
+  Users,
   Zap,
 } from 'lucide-react';
 import {
@@ -19,7 +17,6 @@ import {
   getDailyPuzzleInfo,
   getLevelInfo,
 } from '../game/lexEngine';
-import { ACHIEVEMENTS_ENABLED } from '../game/achievementsConfig';
 import { getStreakMilestoneRewardForDay } from '../game/coinEconomyConfig';
 import {
   DailyRewardCycleRecord,
@@ -45,9 +42,12 @@ interface TitleScreenProps {
   dailyRewardClaimedToday: boolean;
   playerName?: string | null;
   playerId?: string | null;
+  isPreviewMode?: boolean;
+  onPreviewBlocked?: () => void;
   onStartGame: (mode: GameMode) => void;
   onOpenProfile: () => void;
   onOpenRanks?: () => void;
+  onOpenInvite?: () => void;
   onOpenLeaderboard: () => void;
   onOpenStore: () => void;
   onOpenSettings?: () => void;
@@ -55,8 +55,8 @@ interface TitleScreenProps {
     coinsAwarded?: number,
     doubled?: boolean
   ) =>
-    | Promise<{ claimed: boolean; coinsAwarded: number }>
-    | { claimed: boolean; coinsAwarded: number };
+    | Promise<{ claimed: boolean; coinsAwarded: number; blockedByPreview?: boolean }>
+    | { claimed: boolean; coinsAwarded: number; blockedByPreview?: boolean };
 }
 
 type TeaserTileState = 'correct' | 'present' | 'absent';
@@ -99,9 +99,12 @@ export function TitleScreen({
   dailyRewardClaimedToday,
   playerName,
   playerId,
+  isPreviewMode = false,
+  onPreviewBlocked,
   onStartGame,
   onOpenProfile,
   onOpenRanks,
+  onOpenInvite,
   onOpenLeaderboard,
   onOpenStore,
   onOpenSettings,
@@ -171,6 +174,10 @@ export function TitleScreen({
     doubled: boolean;
   }): Promise<boolean> => {
     const result = await onClaimDailyReward(options.coinsAwarded, options.doubled);
+    if (result.blockedByPreview) {
+      setShowDailyRewardModal(false);
+      return false;
+    }
     if (!result.claimed) {
       showHomeNotice('Daily reward already claimed today');
       setShowDailyRewardModal(false);
@@ -483,8 +490,8 @@ export function TitleScreen({
             ))}
           </section>
 
-          {/* 4. Status Card: Countdown + Streak Milestone + XP Progress Bar above Play Daily CTA */}
-          <article className="animate-card-in p-3.5 rounded-[20px] bg-[#171F33]/80 backdrop-blur-md border border-[#283044] shadow-xl shadow-black/40 flex flex-col gap-3">
+          {/* 4. Status Card: Countdown + Streak Milestone above Play Daily CTA */}
+          <article className="animate-card-in p-3.5 rounded-[20px] bg-[#171F33]/80 backdrop-blur-md border border-[#283044] shadow-xl shadow-black/40 flex flex-col gap-2.5">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Clock className="w-[18px] h-[18px] text-[#4EDEA3] shrink-0" aria-hidden="true" />
@@ -508,7 +515,7 @@ export function TitleScreen({
             </div>
 
             {/* Streak Milestone Progress Row */}
-            <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#283044]/60">
+            <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-[#283044]/60">
               <span className="font-home-body text-[12px] leading-[16px] font-semibold text-[#A3ABC4] shrink-0">
                 {nextMilestoneDay}-Day Milestone
               </span>
@@ -528,39 +535,6 @@ export function TitleScreen({
               >
                 +{nextMilestoneReward.coins}c · +{nextMilestoneReward.xp} XP
               </span>
-            </div>
-
-            {/* Level & XP Progress Bar inside main status card */}
-            <div
-              data-testid="home-xp-section"
-              className="flex flex-col gap-1.5 pt-2 border-t border-[#283044]/60"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 min-w-0">
-                  <RankBadge level={levelInfo.level} size="small" />
-                  <span
-                    data-testid="home-rank-name"
-                    className="font-home-body text-[12px] leading-[16px] font-semibold text-[#EEF0FF] truncate"
-                  >
-                    {levelInfo.tier} · Lv.{levelInfo.level}
-                  </span>
-                </div>
-                <span
-                  data-testid="home-xp-label"
-                  className="font-home-mono text-[12px] leading-[16px] font-bold text-[#4EDEA3] tabular-nums shrink-0"
-                >
-                  {levelInfo.isMaxLevel
-                    ? 'MAX'
-                    : `${levelInfo.xpIntoLevel} / ${levelInfo.xpForNextLevel} XP`}
-                </span>
-              </div>
-              <div className="w-full h-2 rounded-full bg-[#2D3449] overflow-hidden">
-                <div
-                  data-testid="home-xp-bar"
-                  className="h-full rounded-full bg-[#4EDEA3] transition-[width] duration-500 ease-out"
-                  style={{ width: `${levelInfo.isMaxLevel ? 100 : levelInfo.xpProgress}%` }}
-                />
-              </div>
             </div>
           </article>
 
@@ -585,72 +559,25 @@ export function TitleScreen({
             </button>
           </div>
 
-          {/* 6. Secondary Row: Practice Mode & Rankings */}
-          <div className="grid grid-cols-2 gap-2.5 animate-card-in">
+          {/* 6. Secondary Row: Practice Mode */}
+          <div className="animate-card-in">
             <button
               type="button"
               onClick={() => onStartGame('practice')}
-              className="inline-flex items-center justify-center gap-2 min-h-[48px] px-3 py-3 rounded-[16px] bg-[#171F33]/80 backdrop-blur-md text-[#EEF0FF] font-home-body text-[13px] leading-[18px] font-semibold border border-[#283044] hover:bg-[#222A3D] active:scale-[0.98] transition-all duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3] cursor-pointer"
+              className="w-full inline-flex items-center justify-center gap-2 min-h-[48px] px-3 py-3 rounded-[16px] bg-[#171F33]/80 backdrop-blur-md text-[#EEF0FF] font-home-body text-[13px] leading-[18px] font-semibold border border-[#283044] hover:bg-[#222A3D] active:scale-[0.98] transition-all duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3] cursor-pointer"
             >
               <Zap className="w-4 h-4 text-[#4EDEA3] shrink-0" aria-hidden="true" />
               <span>Practice Mode</span>
             </button>
-
-            <button
-              type="button"
-              onClick={onOpenLeaderboard}
-              className="inline-flex items-center justify-center gap-2 min-h-[48px] px-3 py-3 rounded-[16px] bg-[#171F33]/80 backdrop-blur-md text-[#EEF0FF] font-home-body text-[13px] leading-[18px] font-semibold border border-[#283044] hover:bg-[#222A3D] active:scale-[0.98] transition-all duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3] cursor-pointer"
-            >
-              <BarChart3 className="w-4 h-4 text-[#FFB95F] shrink-0" aria-hidden="true" />
-              <span>Rankings</span>
-            </button>
           </div>
 
-          {/* 7. Row of Small Cards: Past Scores, Achievements, Daily Reward */}
-          <div className="grid grid-cols-3 gap-2.5 animate-card-in">
-            <button
-              type="button"
-              onClick={onOpenProfile}
-              className="flex flex-col items-center justify-center gap-1.5 min-h-[80px] px-2 py-3 rounded-[16px] bg-[#171F33]/80 backdrop-blur-md border border-[#283044] hover:bg-[#222A3D] active:scale-[0.98] transition-all duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3] cursor-pointer"
-            >
-              <History className="w-5 h-5 text-[#4EDEA3]" aria-hidden="true" />
-              <span className="font-home-body text-[12px] leading-[16px] font-semibold text-[#EEF0FF]">
-                Past Scores
-              </span>
-            </button>
-
-            {ACHIEVEMENTS_ENABLED ? (
-              <button
-                type="button"
-                onClick={() => showHomeNotice('Achievements — Coming soon')}
-                className="flex flex-col items-center justify-center gap-1.5 min-h-[80px] px-2 py-3 rounded-[16px] bg-[#171F33]/80 backdrop-blur-md border border-[#283044] hover:bg-[#222A3D] active:scale-[0.98] transition-all duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3] cursor-pointer"
-              >
-                <Award className="w-5 h-5 text-[#FFB95F]" aria-hidden="true" />
-                <span className="font-home-body text-[12px] leading-[16px] font-semibold text-[#EEF0FF]">
-                  Achievements
-                </span>
-              </button>
-            ) : (
-              <div
-                data-testid="home-achievements-coming-soon"
-                aria-label="Achievements, Coming soon"
-                className="flex flex-col items-center justify-center gap-1 min-h-[80px] px-2 py-2.5 rounded-[16px] bg-[#131B2E]/75 border border-[#283044]/80 opacity-85 select-none"
-              >
-                <Award className="w-5 h-5 text-[#A3ABC4]" aria-hidden="true" />
-                <span className="font-home-body text-[12px] leading-[16px] font-semibold text-[#EEF0FF]">
-                  Achievements
-                </span>
-                <span className="font-home-body text-[11px] leading-[15px] font-medium text-[#A3ABC4]">
-                  Coming Soon
-                </span>
-              </div>
-            )}
-
+          {/* 7. Row of Two Equal Cards: Daily Reward & Invite */}
+          <div className="grid grid-cols-2 gap-2.5 animate-card-in">
             <button
               type="button"
               data-testid="daily-reward-card"
               onClick={handleDailyRewardClick}
-              className={`relative flex flex-col items-center justify-center gap-1 min-h-[80px] px-2 py-2.5 rounded-[16px] bg-[#171F33]/80 backdrop-blur-md border hover:bg-[#222A3D] active:scale-[0.98] transition-all duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3] cursor-pointer ${
+              className={`relative flex flex-col items-center justify-center gap-1 min-h-[80px] px-2.5 py-2.5 rounded-[16px] bg-[#171F33]/80 backdrop-blur-md border hover:bg-[#222A3D] active:scale-[0.98] transition-all duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3] cursor-pointer ${
                 effectiveDailyRewardClaimed ? 'border-[#283044]' : 'border-[#FFB95F]/50'
               }`}
             >
@@ -678,6 +605,21 @@ export function TitleScreen({
                   Claim
                 </span>
               )}
+            </button>
+
+            <button
+              type="button"
+              data-testid="home-invite-card"
+              onClick={() => onOpenInvite?.()}
+              className="flex flex-col items-center justify-center gap-1 min-h-[80px] px-2.5 py-2.5 rounded-[16px] bg-[#171F33]/80 backdrop-blur-md border border-[#FFB95F]/50 hover:bg-[#222A3D] active:scale-[0.98] transition-all duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3] cursor-pointer"
+            >
+              <Users className="w-5 h-5 text-[#FFB95F]" aria-hidden="true" />
+              <span className="font-home-body text-[12px] leading-[16px] font-semibold text-[#EEF0FF]">
+                Invite
+              </span>
+              <span className="font-home-body text-[11px] leading-[15px] font-medium text-[#A3ABC4] text-center">
+                Invite a friend, get coins
+              </span>
             </button>
           </div>
         </div>
@@ -766,6 +708,8 @@ export function TitleScreen({
           completedDays={rewardCycle.completedDays}
           dayCoins={rewardCycle.dayCoins}
           doubleCoins={rewardCycle.doubleCoins}
+          isPreviewMode={isPreviewMode}
+          onPreviewBlocked={onPreviewBlocked}
           onClaim={handleDailyRewardClaim}
           onCompleteClose={handleDailyRewardCompleteClose}
           onDismiss={() => setShowDailyRewardModal(false)}

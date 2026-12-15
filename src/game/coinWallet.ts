@@ -25,6 +25,8 @@ export type CoinTransactionReason =
   | 'store_theme'
   | 'store_avatar'
   | 'store_streak_freeze'
+  | 'invite_inviter_reward'
+  | 'invite_friend_welcome'
   | 'dev_add'
   | 'dev_reset';
 

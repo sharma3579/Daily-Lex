@@ -67,6 +67,8 @@ import {
 import { LevelUpModal } from './components/LevelUpModal';
 import { RankUpModal } from './components/RankUpModal';
 import { RanksScreen, type RanksSubView } from './components/RanksScreen';
+import { InviteScreen } from './components/InviteScreen';
+import { InviteWelcomeModal, InviterRewardModal } from './components/InviteRewardModals';
 import { DailyHintConfirmModal } from './components/DailyHintConfirmModal';
 import { canOpenDailyHintConfirm } from './game/dailyHintConfig';
 import { AchievementUnlockedModal } from './components/AchievementUnlockedModal';
@@ -100,12 +102,15 @@ export default function App() {
     if (typeof window === 'undefined') return false;
     const params = new URLSearchParams(window.location.search);
     if (params.get('autostart') === '1') return true;
-    return Boolean(telegramConfig.startParam);
+    return telegramConfig.startParam === 'daily' || telegramConfig.startParam === 'practice';
   }, [telegramConfig.startParam]);
 
   const {
     authStatus,
     authError,
+    isPreviewMode,
+    previewBlockedMessage,
+    notifyPreviewBlocked,
     isSaving,
     saveFailedModalOpen,
     isRetryingSync,
@@ -121,6 +126,14 @@ export default function App() {
     dismissLevelUpNotification,
     rankUpNotification,
     dismissRankUpNotification,
+    inviteCode,
+    invitesOverview,
+    isLoadingInvites,
+    refreshInvites,
+    inviteWelcomeCoins,
+    dismissInviteWelcomeCoins,
+    inviterJoinedNotification,
+    dismissInviterJoinedNotification,
     levelInfo,
     authenticateAndLoad,
     refreshForDate,
@@ -423,6 +436,10 @@ export default function App() {
 
   const handleEquipAvatar = useCallback(
     (avatarId: AvatarId): boolean => {
+      if (isPreviewMode) {
+        notifyPreviewBlocked();
+        return false;
+      }
       if (!profile.ownedAvatars.includes(avatarId)) {
         return false;
       }
@@ -433,7 +450,7 @@ export default function App() {
       });
       return true;
     },
-    [profile.ownedAvatars, equipAvatar, refreshLeaderboard]
+    [isPreviewMode, notifyPreviewBlocked, profile.ownedAvatars, equipAvatar, refreshLeaderboard]
   );
 
   const openStore = useCallback(
@@ -457,6 +474,11 @@ export default function App() {
     },
     [gameStatus, settingsOrigin]
   );
+
+  const openInvite = useCallback(() => {
+    setGameStatus('invite');
+    void refreshInvites();
+  }, [refreshInvites]);
 
   const openPauseModal = useCallback(
     (from?: Exclude<GameStatus, 'paused'>) => {
@@ -513,6 +535,8 @@ export default function App() {
         hasActiveStreak: Boolean(activeStreakNotification),
         hasLevelUp: Boolean(levelUpNotification),
         hasRankUp: Boolean(rankUpNotification),
+        hasInviteWelcome: Boolean(inviteWelcomeCoins && inviteWelcomeCoins > 0),
+        hasInviterJoined: Boolean(inviterJoinedNotification),
         hasActiveAchievement: ACHIEVEMENTS_ENABLED && Boolean(activeAchievement),
         hasQueuedAchievement: ACHIEVEMENTS_ENABLED && achievementQueue.length > 0,
         gameStatus,
@@ -528,6 +552,8 @@ export default function App() {
       activeStreakNotification,
       levelUpNotification,
       rankUpNotification,
+      inviteWelcomeCoins,
+      inviterJoinedNotification,
       activeAchievement,
       achievementQueue.length,
       gameStatus,
@@ -691,6 +717,8 @@ export default function App() {
       hasActiveStreak: Boolean(activeStreakNotification),
       hasLevelUp: Boolean(levelUpNotification),
       hasRankUp: Boolean(rankUpNotification),
+      hasInviteWelcome: Boolean(inviteWelcomeCoins && inviteWelcomeCoins > 0),
+      hasInviterJoined: Boolean(inviterJoinedNotification),
       hasActiveAchievement: Boolean(activeAchievement),
       hasQueuedAchievement: achievementQueue.length > 0,
       gameStatus,
@@ -745,6 +773,8 @@ export default function App() {
     showOutcomeModal,
     levelUpNotification,
     rankUpNotification,
+    inviteWelcomeCoins,
+    inviterJoinedNotification,
     insufficientCoinsData,
     saveFailedModalOpen,
     awaitDailyResultDelay,
@@ -1073,8 +1103,12 @@ export default function App() {
       const remoteRewards = await recordPracticeFinish(won, nextGuesses.length);
       setLastOutcomeReward({
         score: 0,
-        coinsEarned: remoteRewards?.coinsEarned ?? fallbackRewards.coinsEarned,
-        xpEarned: remoteRewards?.xpEarned ?? fallbackRewards.xpEarned,
+        coinsEarned: isPreviewMode
+          ? 0
+          : (remoteRewards?.coinsEarned ?? fallbackRewards.coinsEarned),
+        xpEarned: isPreviewMode
+          ? 0
+          : (remoteRewards?.xpEarned ?? fallbackRewards.xpEarned),
       });
 
       outcomeTimerRef.current = window.setTimeout(() => {
@@ -1096,6 +1130,7 @@ export default function App() {
     hintsUsed,
     practiceSetId,
     activePlayerKey,
+    isPreviewMode,
     submitDailyGuess,
     recordPracticeFinish,
     refreshLeaderboard,
@@ -1152,6 +1187,11 @@ export default function App() {
   );
 
   const handleDailyHintPurchase = useCallback(async (): Promise<boolean> => {
+    if (isPreviewMode) {
+      setShowDailyHintConfirm(false);
+      notifyPreviewBlocked();
+      return false;
+    }
     if (gameStatus !== 'playing' || roundWon !== null || isRequestingHintRef.current) {
       return false;
     }
@@ -1211,6 +1251,8 @@ export default function App() {
       isRequestingHintRef.current = false;
     }
   }, [
+    isPreviewMode,
+    notifyPreviewBlocked,
     gameStatus,
     roundWon,
     hintsUsed,
@@ -1407,6 +1449,11 @@ export default function App() {
   ]);
 
   const handlePracticeHintCoins = useCallback(async (): Promise<boolean> => {
+    if (isPreviewMode) {
+      setShowPracticeHintModal(false);
+      notifyPreviewBlocked();
+      return false;
+    }
     if (profile.coins < HINT_COST) {
       telegramHaptics.error();
       setInsufficientCoinsData({
@@ -1417,11 +1464,16 @@ export default function App() {
       return false;
     }
     return revealPracticeHintLetter(true);
-  }, [profile.coins, revealPracticeHintLetter]);
+  }, [isPreviewMode, notifyPreviewBlocked, profile.coins, revealPracticeHintLetter]);
 
   const handlePracticeHintAd = useCallback(async (): Promise<boolean> => {
+    if (isPreviewMode) {
+      setShowPracticeHintModal(false);
+      notifyPreviewBlocked();
+      return false;
+    }
     return revealPracticeHintLetter(false);
-  }, [revealPracticeHintLetter]);
+  }, [isPreviewMode, notifyPreviewBlocked, revealPracticeHintLetter]);
 
   const toggleMute = useCallback(() => {
     updatePreferences((prev) => ({
@@ -1453,6 +1505,10 @@ export default function App() {
         dismissLevelUpNotification();
       } else if (activeQueuedPopup === 'rank_up') {
         dismissRankUpNotification();
+      } else if (activeQueuedPopup === 'invite_welcome') {
+        dismissInviteWelcomeCoins();
+      } else if (activeQueuedPopup === 'invite_joined') {
+        dismissInviterJoinedNotification();
       } else if (activeQueuedPopup === 'achievement') {
         handleCloseActiveAchievement();
       } else if (showDailyHintConfirm) {
@@ -1494,6 +1550,8 @@ export default function App() {
     handleCloseStreakModal,
     dismissLevelUpNotification,
     dismissRankUpNotification,
+    dismissInviteWelcomeCoins,
+    dismissInviterJoinedNotification,
     handleCloseActiveAchievement,
     closeStore,
     pauseOrigin,
@@ -1717,15 +1775,27 @@ export default function App() {
           dailyRewardClaimedToday={dailyRewardClaimedToday}
           playerName={currentUsername}
           playerId={playerIdentity?.telegramId ?? profile.userId}
+          isPreviewMode={isPreviewMode}
+          onPreviewBlocked={notifyPreviewBlocked}
           onStartGame={startGame}
           onOpenProfile={() => setGameStatus('profile')}
           onOpenRanks={() => openRanks('title')}
+          onOpenInvite={openInvite}
           onOpenLeaderboard={() => setGameStatus('leaderboard')}
           onOpenStore={() => openStore('title')}
           onOpenSettings={() => openSettings('title')}
           onClaimDailyReward={(coinsAwarded, doubled) =>
             claimDailyBonus(dailyInfo.dateKey, coinsAwarded, doubled)
           }
+        />
+      ) : gameStatus === 'invite' ? (
+        <InviteScreen
+          inviteCode={inviteCode}
+          overview={invitesOverview}
+          isLoading={isLoadingInvites}
+          isPreviewMode={isPreviewMode}
+          onPreviewBlocked={notifyPreviewBlocked}
+          onBack={() => setGameStatus('title')}
         />
       ) : gameStatus === 'profile' ? (
         <ProfileScreen
@@ -2071,6 +2141,8 @@ export default function App() {
           hintsUsed={hintsUsed}
           cost={HINT_COST}
           isTopModal={!insufficientCoinsData && !saveFailedModalOpen}
+          isPreviewMode={isPreviewMode}
+          onPreviewBlocked={notifyPreviewBlocked}
           onSpendCoins={handlePracticeHintCoins}
           onGrantAdHint={handlePracticeHintAd}
           onInsufficientCoins={() =>
@@ -2164,6 +2236,23 @@ export default function App() {
         />
       )}
 
+      {activeQueuedPopup === 'invite_welcome' && inviteWelcomeCoins && inviteWelcomeCoins > 0 && (
+        <InviteWelcomeModal
+          coinsAwarded={inviteWelcomeCoins}
+          isTopModal={!saveFailedModalOpen}
+          onClose={dismissInviteWelcomeCoins}
+        />
+      )}
+
+      {activeQueuedPopup === 'invite_joined' && inviterJoinedNotification && (
+        <InviterRewardModal
+          coinsAwarded={inviterJoinedNotification.coinsAwarded}
+          friendsCount={inviterJoinedNotification.friendsCount}
+          isTopModal={!saveFailedModalOpen}
+          onClose={dismissInviterJoinedNotification}
+        />
+      )}
+
       {ACHIEVEMENTS_ENABLED && activeQueuedPopup === 'achievement' && activeAchievement && (
         <AchievementUnlockedModal
           achievement={activeAchievement}
@@ -2189,6 +2278,27 @@ export default function App() {
           onRetry={() => void retryPendingSaves()}
           onClose={dismissSaveFailedModal}
         />
+      )}
+
+      {isPreviewMode && isSplashDismissed && (
+        <div
+          data-testid="preview-mode-badge"
+          aria-label="Preview mode active"
+          className="pointer-events-none fixed top-2 right-2 z-[90] px-2 py-0.5 rounded-[6px] bg-[#171F33]/90 backdrop-blur-sm border border-[#FFB95F]/55 text-[#FFB95F] font-home-mono text-[10px] leading-[14px] font-bold tracking-[0.08em] uppercase shadow-md shadow-black/40 select-none"
+        >
+          PREVIEW
+        </div>
+      )}
+
+      {isPreviewMode && previewBlockedMessage && (
+        <div
+          role="status"
+          aria-live="polite"
+          data-testid="preview-blocked-toast"
+          className="pointer-events-none fixed bottom-20 left-1/2 -translate-x-1/2 z-[120] max-w-[calc(100vw-2rem)] px-4 py-2 rounded-full bg-[#171F33]/95 backdrop-blur-md border border-[#FFB95F]/60 text-[#EEF0FF] font-home-body text-[13px] font-semibold shadow-2xl shadow-black/70 text-center"
+        >
+          {previewBlockedMessage}
+        </div>
       )}
         </>
       )}

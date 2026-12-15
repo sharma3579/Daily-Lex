@@ -980,9 +980,11 @@ export function SettingsScreen({
                       onClick={() => {
                         if (isOwned) {
                           telegramHaptics.tap();
-                          onEquipTheme(theme.id);
+                          const equipped = onEquipTheme(theme.id);
                           setShowThemePicker(false);
-                          showToast(`${theme.name} theme active`);
+                          if (equipped) {
+                            showToast(`${theme.name} theme active`);
+                          }
                         } else {
                           setShowThemePicker(false);
                           onNavigateStore();

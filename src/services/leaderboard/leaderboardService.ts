@@ -1,6 +1,7 @@
 import { AvatarId } from '../../game/lexEngine';
 import { AVATAR_CATALOG } from '../../game/storeCatalog';
-import { getSupabaseClient } from '../supabase/client';
+import { buildPreviewLeaderboardEntries, isPreviewModeActive } from '../preview/previewMode';
+import { getSupabaseClient, isSupabaseConfigured } from '../supabase/client';
 
 export interface LeaderboardEntry {
   id: string;
@@ -118,6 +119,24 @@ export async function getTodayLeaderboard(
   dateKey: string,
   puzzleNumber = 0
 ): Promise<RankedLeaderboardEntry[]> {
+  if (isPreviewModeActive()) {
+    if (!isSupabaseConfigured()) {
+      return buildPreviewLeaderboardEntries(dateKey, puzzleNumber);
+    }
+    try {
+      const supabase = getSupabaseClient();
+      const { data, error } = await supabase.rpc('get_today_leaderboard', {
+        p_puzzle_date: dateKey,
+      });
+      if (!error && Array.isArray(data) && data.length > 0) {
+        return mapRemoteLeaderboardRows(data as RemoteLeaderboardRow[], dateKey, puzzleNumber);
+      }
+    } catch {
+      // Fall back cleanly to local sample data when read needs a real user
+    }
+    return buildPreviewLeaderboardEntries(dateKey, puzzleNumber);
+  }
+
   const supabase = getSupabaseClient();
   const { data, error } = await supabase.rpc('get_today_leaderboard', {
     p_puzzle_date: dateKey,

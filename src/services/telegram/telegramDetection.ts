@@ -206,10 +206,6 @@ export function detectTelegramEnvironment(
       ? webApp.initDataUnsafe.start_param.trim()
       : null) ??
     parseStartParamFromInitData(initData) ??
-    searchParams.get('tgWebAppStartParam')?.trim() ??
-    searchParams.get('startapp')?.trim() ??
-    hashParams.get('tgWebAppStartParam')?.trim() ??
-    hashParams.get('startapp')?.trim() ??
     (storedParams.tgWebAppStartParam?.trim() || null);
 
   const hasInitData = Boolean(initData);
@@ -248,3 +244,16 @@ export function detectTelegramEnvironment(
     failureReason,
   };
 }
+
+export function hasNonEmptyTelegramInitData(
+  initData: string | null | undefined
+): initData is string {
+  return typeof initData === 'string' && initData.trim().length > 0;
+}
+
+export function shouldEnablePreviewMode(
+  initData: string | null | undefined
+): boolean {
+  return !hasNonEmptyTelegramInitData(initData);
+}
+

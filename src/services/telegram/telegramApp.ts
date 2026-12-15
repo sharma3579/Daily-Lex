@@ -3,9 +3,12 @@ import {
   TelegramUserInfo,
   TelegramWebAppLike,
   detectTelegramEnvironment,
+  hasNonEmptyTelegramInitData,
+  shouldEnablePreviewMode,
 } from './telegramDetection';
 
 export type { TelegramUserInfo, TelegramDetectionResult };
+export { hasNonEmptyTelegramInitData, shouldEnablePreviewMode };
 
 export interface TelegramInitConfig {
   isTelegram: boolean;
@@ -415,6 +418,34 @@ function readViteEnv(name: string): string {
   const viteEnv = (import.meta as unknown as { env?: Record<string, string | undefined> }).env;
   const raw = viteEnv?.[name];
   return typeof raw === 'string' ? raw.trim() : '';
+}
+
+export const DEFAULT_TELEGRAM_BOT_USERNAME = 'DailyLex_bot';
+export const DEFAULT_TELEGRAM_APP_SHORT_NAME = 'dailylex';
+
+export function getTelegramBotUsername(): string {
+  const username = readViteEnv('VITE_TELEGRAM_BOT_USERNAME').replace(/^@+/, '');
+  return username.length > 0 ? username : DEFAULT_TELEGRAM_BOT_USERNAME;
+}
+
+export function getTelegramAppShortName(): string {
+  const shortName = readViteEnv('VITE_TELEGRAM_APP_SHORT_NAME').replace(/^\/+|\/+$/g, '');
+  return shortName.length > 0 ? shortName : DEFAULT_TELEGRAM_APP_SHORT_NAME;
+}
+
+export function buildTelegramInviteLink(inviteCode: string): string {
+  const cleanCode = inviteCode.trim();
+  const botUsername = getTelegramBotUsername();
+  const appShortName = getTelegramAppShortName();
+  const baseUrl = `https://t.me/${botUsername}/${appShortName}`;
+  return cleanCode ? `${baseUrl}?startapp=${encodeURIComponent(cleanCode)}` : baseUrl;
+}
+
+export function shareInviteLinkViaTelegram(inviteLink: string): void {
+  const shareText =
+    'Play DailyLex with me! Finish your first Daily Challenge and get 25 bonus coins.';
+  const shareUrl = buildTelegramShareUrl(shareText, inviteLink);
+  openTelegramLinkOrWindow(shareUrl);
 }
 
 export function getTelegramBotLaunchUrl(): string {

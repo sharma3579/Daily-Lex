@@ -12,7 +12,13 @@ import {
 import { AVATAR_CATALOG, BOARD_THEMES } from '../../game/storeCatalog';
 import type { GuessBucket, GuessDistribution, UserStatsRecord } from '../storage/types';
 import { STORAGE_SCHEMA_VERSION } from '../storage/types';
-import { getTelegramInitData } from '../telegram/telegramApp';
+import { getTelegramInitData, hasNonEmptyTelegramInitData } from '../telegram/telegramApp';
+import {
+  PreviewModeBlockedError,
+  assertWritableTelegramSession,
+  buildPreviewBootstrapState,
+  isPreviewModeActive,
+} from '../preview/previewMode';
 import { getSupabaseClient } from './client';
 
 export interface RawPlayerRow {
@@ -40,6 +46,7 @@ export interface RawPlayerRow {
   claimed_level_rewards?: number[] | null;
   claimed_rank_rewards?: string[] | null;
   claimed_achievements?: string[] | null;
+  invite_code?: string | null;
   updated_at?: string;
 }
 
@@ -89,6 +96,32 @@ export interface RawHistoryItem {
   coinsEarned: number;
 }
 
+export interface RawInviteSummary {
+  inviteCode?: string | null;
+  pendingInviterCoins?: number;
+  pendingInviterCount?: number;
+}
+
+export interface InviteSummaryData {
+  inviteCode: string;
+  pendingInviterCoins: number;
+  pendingInviterCount: number;
+}
+
+export interface InviteFriendItem {
+  displayName: string;
+  joinedAt: string;
+  rewarded: boolean;
+  status: 'Rewarded' | 'Pending';
+}
+
+export interface InvitesOverviewResponse {
+  inviteCode: string;
+  totalInvited: number;
+  totalCoinsEarned: number;
+  friends: InviteFriendItem[];
+}
+
 export interface RawBootstrapPayload {
   player: RawPlayerRow;
   inventory: RawInventoryRow[] | null;
@@ -98,6 +131,7 @@ export interface RawBootstrapPayload {
   dailyAttempt: RawDailyAttemptRow | null;
   solvedAnswerWord: string | null;
   coinTransactions?: CoinTransactionRecord[] | null;
+  inviteSummary?: RawInviteSummary | null;
 }
 
 export interface DailyRemoteSessionState {
@@ -123,6 +157,7 @@ export interface MappedBootstrapState {
   claimedAchievements: AchievementId[];
   puzzleNumber: number;
   dailySession: DailyRemoteSessionState;
+  inviteSummary: InviteSummaryData;
 }
 
 export interface TelegramAuthResponse {
@@ -392,6 +427,13 @@ export function mapBootstrapPayload(
     };
   }
 
+  const inviteCode =
+    (typeof raw.inviteSummary?.inviteCode === 'string' && raw.inviteSummary.inviteCode.trim()) ||
+    (typeof raw.player.invite_code === 'string' && raw.player.invite_code.trim()) ||
+    '';
+  const pendingInviterCoins = Math.max(0, Number(raw.inviteSummary?.pendingInviterCoins ?? 0));
+  const pendingInviterCount = Math.max(0, Number(raw.inviteSummary?.pendingInviterCount ?? 0));
+
   return {
     telegramId: String(raw.player.telegram_id),
     displayName: raw.player.display_name || 'Player',
@@ -399,6 +441,11 @@ export function mapBootstrapPayload(
     claimedAchievements,
     puzzleNumber,
     dailySession,
+    inviteSummary: {
+      inviteCode,
+      pendingInviterCoins: Number.isFinite(pendingInviterCoins) ? Math.floor(pendingInviterCoins) : 0,
+      pendingInviterCount: Number.isFinite(pendingInviterCount) ? Math.floor(pendingInviterCount) : 0,
+    },
   };
 }
 
@@ -506,6 +553,7 @@ async function invokeVerifiedEdgeOrRpc<T>(
   fallbackError: string,
   rpcFallback: () => PromiseLike<{ data: unknown; error: unknown }>
 ): Promise<T> {
+  assertWritableTelegramSession();
   const supabase = getSupabaseClient();
   const initData = getTelegramInitData();
 
@@ -539,6 +587,9 @@ async function invokeVerifiedEdgeOrRpc<T>(
 export async function authenticateWithTelegram(options: {
   initData: string | null;
 }): Promise<TelegramAuthResponse> {
+  if (isPreviewModeActive() || !hasNonEmptyTelegramInitData(options.initData)) {
+    throw new PreviewModeBlockedError();
+  }
   const supabase = getSupabaseClient();
   const { data, error } = await supabase.functions.invoke<{
     session?: { access_token: string; refresh_token: string };
@@ -574,6 +625,9 @@ export async function authenticateWithTelegram(options: {
 }
 
 export async function fetchPlayerBootstrap(dateKey: string): Promise<MappedBootstrapState> {
+  if (isPreviewModeActive()) {
+    return buildPreviewBootstrapState(dateKey);
+  }
   const supabase = getSupabaseClient();
   const { data, error } = await supabase.rpc('get_player_bootstrap', {
     p_puzzle_date: dateKey,
@@ -598,6 +652,7 @@ export async function claimDailyRewardRemote(
   coins: number;
   lastDailyRewardDate: string | null;
 }> {
+  assertWritableTelegramSession();
   const supabase = getSupabaseClient();
   return invokeVerifiedEdgeOrRpc(
     'award-coins',
@@ -627,6 +682,7 @@ export async function useDailyHintRemote(
   hintsUsed: number;
   coins: number;
 }> {
+  assertWritableTelegramSession();
   const supabase = getSupabaseClient();
   const safeElapsed = Math.max(0, Math.floor(elapsedSeconds));
   return invokeVerifiedEdgeOrRpc(
@@ -662,6 +718,7 @@ export interface SubmitDailyGuessResponse {
   newlyCompletedRanks?: RankCompletionAward[];
   rankCoinsAwarded?: number;
   rankXpAwarded?: number;
+  inviteWelcomeBonusCoins?: number;
   player?: RawPlayerRow;
 }
 
@@ -670,6 +727,7 @@ export async function submitDailyGuessRemote(
   guess: string,
   elapsedSeconds: number
 ): Promise<SubmitDailyGuessResponse> {
+  assertWritableTelegramSession();
   const supabase = getSupabaseClient();
   const normalizedGuess = guess.trim().toUpperCase();
   const safeElapsed = Math.max(1, Math.min(86400, Math.floor(elapsedSeconds)));
@@ -692,6 +750,7 @@ export async function submitDailyGuessRemote(
     newlyCompletedRanks?: RankCompletionAward[];
     rankCoinsAwarded?: number;
     rankXpAwarded?: number;
+    inviteWelcomeBonusCoins?: number;
     player?: RawPlayerRow;
   }>(
     'daily-guess',
@@ -732,6 +791,10 @@ export async function submitDailyGuessRemote(
     newlyCompletedRanks: Array.isArray(raw.newlyCompletedRanks) ? raw.newlyCompletedRanks : [],
     rankCoinsAwarded: raw.rankCoinsAwarded,
     rankXpAwarded: raw.rankXpAwarded,
+    inviteWelcomeBonusCoins:
+      typeof raw.inviteWelcomeBonusCoins === 'number' && raw.inviteWelcomeBonusCoins > 0
+        ? Math.floor(raw.inviteWelcomeBonusCoins)
+        : 0,
     player: raw.player,
   };
 }
@@ -741,6 +804,7 @@ export async function purchaseStoreItemRemote(
   itemId: string,
   idempotencyKey?: string
 ): Promise<{ success: boolean; player: RawPlayerRow }> {
+  assertWritableTelegramSession();
   const supabase = getSupabaseClient();
   const { data, error } = await supabase.rpc('purchase_store_item', {
     p_item_type: itemType,
@@ -757,6 +821,7 @@ export async function creditCoinPackRemote(
   packId: string,
   idempotencyKey?: string
 ): Promise<{ success: boolean; coinsAdded: number; player: RawPlayerRow }> {
+  assertWritableTelegramSession();
   const supabase = getSupabaseClient();
   const { data, error } = await supabase.rpc('credit_coin_pack', {
     p_pack_id: packId,
@@ -773,6 +838,7 @@ export async function claimProgressionRewardsRemote(params: {
   levels?: readonly number[];
   milestones?: readonly number[];
 }): Promise<{ coinsAwarded: number; player: RawPlayerRow }> {
+  assertWritableTelegramSession();
   const supabase = getSupabaseClient();
   return invokeVerifiedEdgeOrRpc(
     'award-coins',
@@ -796,6 +862,7 @@ export async function equipCosmeticRemote(
   itemType: 'theme' | 'avatar',
   itemId: string
 ): Promise<{ success: boolean; player: RawPlayerRow }> {
+  assertWritableTelegramSession();
   const supabase = getSupabaseClient();
   const { data, error } = await supabase.rpc('equip_cosmetic', {
     p_item_type: itemType,
@@ -824,6 +891,7 @@ export async function recordPracticeActionRemote(
   idempotencyKey?: string,
   guessesUsed = 4
 ): Promise<RecordPracticeActionResponse> {
+  assertWritableTelegramSession();
   const supabase = getSupabaseClient();
   const safeGuesses = Math.max(1, Math.min(6, Math.floor(guessesUsed)));
   return invokeVerifiedEdgeOrRpc(
@@ -844,4 +912,57 @@ export async function recordPracticeActionRemote(
         p_guesses_used: safeGuesses,
       })
   );
+}
+
+export async function fetchMyInvites(): Promise<InvitesOverviewResponse> {
+  if (isPreviewModeActive()) {
+    const { buildPreviewInvitesOverview } = await import('../preview/previewMode');
+    return buildPreviewInvitesOverview();
+  }
+  const supabase = getSupabaseClient();
+  const { data, error } = await supabase.rpc('get_my_invites');
+  if (error) {
+    throw await extractReadableSupabaseError(error, 'Could not load invites');
+  }
+  const raw = (data ?? {}) as {
+    inviteCode?: unknown;
+    totalInvited?: unknown;
+    totalCoinsEarned?: unknown;
+    friends?: unknown;
+  };
+  const friendsRaw = Array.isArray(raw.friends) ? raw.friends : [];
+  const friends: InviteFriendItem[] = friendsRaw.map((item) => {
+    const row = (item ?? {}) as {
+      displayName?: unknown;
+      joinedAt?: unknown;
+      rewarded?: unknown;
+      status?: unknown;
+    };
+    const rewarded = Boolean(row.rewarded);
+    return {
+      displayName:
+        typeof row.displayName === 'string' && row.displayName.trim()
+          ? row.displayName.trim()
+          : 'Player',
+      joinedAt: typeof row.joinedAt === 'string' ? row.joinedAt : new Date().toISOString(),
+      rewarded,
+      status: rewarded ? 'Rewarded' : 'Pending',
+    };
+  });
+
+  return {
+    inviteCode: typeof raw.inviteCode === 'string' ? raw.inviteCode.trim() : '',
+    totalInvited: Math.max(0, Number(raw.totalInvited ?? friends.length) || 0),
+    totalCoinsEarned: Math.max(0, Number(raw.totalCoinsEarned ?? 0) || 0),
+    friends,
+  };
+}
+
+export async function markInviteNotificationsSeenRemote(): Promise<void> {
+  assertWritableTelegramSession();
+  const supabase = getSupabaseClient();
+  const { error } = await supabase.rpc('mark_invite_notifications_seen');
+  if (error) {
+    throw await extractReadableSupabaseError(error, 'Could not update invite notification status');
+  }
 }
