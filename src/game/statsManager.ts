@@ -83,7 +83,9 @@ export function evaluateStreakReconciliation(
     };
   }
 
-  if (profile.streak <= 0 || !profile.lastDailyWinDateKey) {
+  const lastCounted = profile.lastStreakActivityDateKey ?? profile.lastDailyWinDateKey;
+
+  if (profile.streak <= 0 || !lastCounted) {
     if (profile.streak === 0 && !profile.lastStreakFreezeDateKey) {
       return { nextProfile: profile, event: { type: 'none' } };
     }
@@ -100,9 +102,9 @@ export function evaluateStreakReconciliation(
 
   const latestCovered =
     profile.lastStreakFreezeDateKey &&
-    profile.lastStreakFreezeDateKey > profile.lastDailyWinDateKey
+    profile.lastStreakFreezeDateKey > lastCounted
       ? profile.lastStreakFreezeDateKey
-      : profile.lastDailyWinDateKey;
+      : lastCounted;
 
   const dayDiff = getDaysBetweenLocalDateKeys(latestCovered, currentDateKey);
   if (dayDiff <= 1) {
@@ -270,20 +272,21 @@ export function applyRoundOutcome(
     };
   }
 
-  // Daily mode transition (reconcile freeze protection first)
+  // Daily mode transition (reconcile freeze protection first; win OR loss counts today once)
   const reconciled = reconcileStreakForDate(profile, payload.dateKey);
+  const lastCounted = reconciled.lastStreakActivityDateKey ?? reconciled.lastDailyWinDateKey;
+  const alreadyCountedToday = lastCounted === payload.dateKey;
   const latestCovered =
     reconciled.lastStreakFreezeDateKey &&
-    (!reconciled.lastDailyWinDateKey ||
-      reconciled.lastStreakFreezeDateKey > reconciled.lastDailyWinDateKey)
+    (!lastCounted || reconciled.lastStreakFreezeDateKey > lastCounted)
       ? reconciled.lastStreakFreezeDateKey
-      : reconciled.lastDailyWinDateKey;
+      : lastCounted;
 
-  const nextStreak = payload.won
-    ? reconciled.streak > 0 && isConsecutiveDay(latestCovered, payload.dateKey)
-      ? reconciled.streak + 1
-      : 1
-    : 0;
+  const nextStreak = alreadyCountedToday
+    ? reconciled.streak
+    : reconciled.streak > 0 && isConsecutiveDay(latestCovered, payload.dateKey)
+    ? reconciled.streak + 1
+    : 1;
 
   const rewards = calculateOutcomeRewards({
     mode: 'daily',
@@ -326,7 +329,8 @@ export function applyRoundOutcome(
     gamesPlayed: reconciled.gamesPlayed + 1,
     gamesWon: reconciled.gamesWon + (payload.won ? 1 : 0),
     lastDailyCompletedKey: payload.dateKey,
-    lastDailyWinDateKey: payload.won ? payload.dateKey : null,
+    lastDailyWinDateKey: payload.won ? payload.dateKey : reconciled.lastDailyWinDateKey,
+    lastStreakActivityDateKey: payload.dateKey,
     lastStreakFreezeDateKey: null,
     guessDistribution: nextDistribution,
     history: [
@@ -358,7 +362,7 @@ export function applyRoundOutcome(
   });
 
   const progression = applyProgressionRewards(roundTx.nextProfile, {
-    streakForMilestone: payload.won ? nextStreak : undefined,
+    streakForMilestone: nextStreak,
     previousLevel,
     nextLevel,
     addMilestoneXpToProfile: true,
@@ -411,17 +415,41 @@ export function claimDailyReward(
   dateKey: string,
   options?: { coinsAwarded?: number; doubled?: boolean; idempotencyKey?: string }
 ): { nextProfile: UserStatsRecord; claimed: boolean; coinsAwarded: number } {
-  if (profile.lastDailyRewardClaimDateKey === dateKey) {
-    return { nextProfile: profile, claimed: false, coinsAwarded: 0 };
+  const reconciled = reconcileStreakForDate(profile, dateKey);
+  if (reconciled.lastDailyRewardClaimDateKey === dateKey) {
+    return { nextProfile: reconciled, claimed: false, coinsAwarded: 0 };
   }
   const amount =
     typeof options?.coinsAwarded === 'number' && Number.isFinite(options.coinsAwarded)
       ? Math.max(0, Math.floor(options.coinsAwarded))
       : DAILY_REWARD_COINS;
 
+  const lastCounted = reconciled.lastStreakActivityDateKey ?? reconciled.lastDailyWinDateKey;
+  const alreadyCountedToday = lastCounted === dateKey;
+  const latestCovered =
+    reconciled.lastStreakFreezeDateKey &&
+    (!lastCounted || reconciled.lastStreakFreezeDateKey > lastCounted)
+      ? reconciled.lastStreakFreezeDateKey
+      : lastCounted;
+
+  const nextStreak = alreadyCountedToday
+    ? reconciled.streak
+    : reconciled.streak > 0 && isConsecutiveDay(latestCovered, dateKey)
+    ? reconciled.streak + 1
+    : 1;
+
+  const previousLevel = Math.min(
+    MAX_PLAYER_LEVEL,
+    Math.max(reconciled.level, getLevelInfo(reconciled.xp).level)
+  );
+
   const draft: UserStatsRecord = {
-    ...profile,
+    ...reconciled,
+    streak: nextStreak,
+    maxStreak: Math.max(reconciled.maxStreak, nextStreak),
     lastDailyRewardClaimDateKey: dateKey,
+    lastStreakActivityDateKey: dateKey,
+    lastStreakFreezeDateKey: null,
   };
   const txRes = applyCoinTransaction(draft, {
     reason: options?.doubled ? 'daily_reward_2x' : 'daily_reward',
@@ -431,13 +459,20 @@ export function claimDailyReward(
   });
 
   if (!txRes.applied) {
-    return { nextProfile: profile, claimed: false, coinsAwarded: 0 };
+    return { nextProfile: reconciled, claimed: false, coinsAwarded: 0 };
   }
+
+  const progression = applyProgressionRewards(txRes.nextProfile, {
+    streakForMilestone: nextStreak,
+    previousLevel,
+    nextLevel: previousLevel,
+    addMilestoneXpToProfile: true,
+  });
 
   return {
     claimed: true,
     coinsAwarded: amount,
-    nextProfile: txRes.nextProfile,
+    nextProfile: progression.nextProfile,
   };
 }
 

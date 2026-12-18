@@ -186,6 +186,7 @@ test('Streak milestones (7, 14, 30, and every 15 days after 30) award XP + coins
     streak: 13,
     maxStreak: 13,
     lastDailyWinDateKey: '2026-12-13',
+    lastStreakActivityDateKey: '2026-12-13',
   };
   const day14 = applyRoundOutcome(beforeDay14, {
     mode: 'daily',
@@ -208,6 +209,7 @@ test('Streak milestones (7, 14, 30, and every 15 days after 30) award XP + coins
     streak: 20,
     maxStreak: 20,
     lastDailyWinDateKey: '2026-12-20',
+    lastStreakActivityDateKey: '2026-12-20',
   };
   const day21 = applyRoundOutcome(beforeDay21, {
     mode: 'daily',
@@ -229,6 +231,7 @@ test('Streak milestones (7, 14, 30, and every 15 days after 30) award XP + coins
     streak: 29,
     maxStreak: 29,
     lastDailyWinDateKey: '2026-12-29',
+    lastStreakActivityDateKey: '2026-12-29',
   };
   const day30 = applyRoundOutcome(beforeDay30, {
     mode: 'daily',
@@ -250,6 +253,7 @@ test('Streak milestones (7, 14, 30, and every 15 days after 30) award XP + coins
     streak: 44,
     maxStreak: 44,
     lastDailyWinDateKey: '2027-01-13',
+    lastStreakActivityDateKey: '2027-01-13',
   };
   const day45 = applyRoundOutcome(beforeDay45, {
     mode: 'daily',
@@ -271,6 +275,7 @@ test('Streak milestones (7, 14, 30, and every 15 days after 30) award XP + coins
     ...day45.nextProfile,
     streak: 6,
     lastDailyWinDateKey: '2027-02-01',
+    lastStreakActivityDateKey: '2027-02-01',
   };
   const secondReach7 = applyRoundOutcome(rebuildTo7, {
     mode: 'daily',

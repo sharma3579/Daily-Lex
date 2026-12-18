@@ -279,6 +279,10 @@ export function migrateProfileRecord(raw: unknown): UserStatsRecord {
       typeof parsed.lastDailyRewardClaimDateKey === 'string'
         ? parsed.lastDailyRewardClaimDateKey
         : null,
+    lastStreakActivityDateKey:
+      typeof parsed.lastStreakActivityDateKey === 'string'
+        ? parsed.lastStreakActivityDateKey
+        : null,
     ownedThemes,
     activeTheme,
     ownedAvatars,

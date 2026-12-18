@@ -184,6 +184,17 @@ test('getDailyPuzzleInfo, IST midnight countdown, and calendar streak helpers wo
 
   assert.equal(getEffectiveStreak({ streak: 5, lastDailyWinDateKey: '2026-12-11' }, '2026-12-12'), 5);
   assert.equal(getEffectiveStreak({ streak: 5, lastDailyWinDateKey: '2026-12-10' }, '2026-12-12'), 0);
+  assert.equal(
+    getEffectiveStreak(
+      {
+        streak: 5,
+        lastDailyWinDateKey: null,
+        lastStreakActivityDateKey: '2026-12-11',
+      },
+      '2026-12-12'
+    ),
+    5
+  );
 
   const lateNightIst = new Date('2026-12-11T23:59:45+05:30');
   assert.equal(getSecondsUntilLocalMidnight(lateNightIst), 15);
@@ -339,18 +350,32 @@ test('calculateRoundScore and calculateOutcomeRewards follow exact guess-based X
   assert.equal(day7NoHintSlow.coinsEarned, 155);
   assert.equal(day7NoHintSlow.xpEarned, 80);
 
-  // Daily loss awards 10 coins and 20 XP, 0 score
+  // Daily loss awards 10 coins and 20 XP, 0 score (plus milestone if reached)
   const loss = calculateOutcomeRewards({
     mode: 'daily',
     guessesUsed: 6,
     won: false,
-    nextStreak: 0,
+    nextStreak: 1,
     elapsedSeconds: 120,
     hintsUsed: 0,
   });
   assert.equal(loss.score, 0);
   assert.equal(loss.coinsEarned, 10);
   assert.equal(loss.xpEarned, 20);
+
+  const lossDay7 = calculateOutcomeRewards({
+    mode: 'daily',
+    guessesUsed: 6,
+    won: false,
+    nextStreak: 7,
+    elapsedSeconds: 120,
+    hintsUsed: 0,
+  });
+  assert.equal(lossDay7.milestoneDay, 7);
+  assert.equal(lossDay7.streakMilestoneBonus, 100);
+  assert.equal(lossDay7.streakMilestoneXpBonus, 30);
+  assert.equal(lossDay7.coinsEarned, 110);
+  assert.equal(lossDay7.xpEarned, 50);
 
   // Practice rewards scale strictly by guesses (guess 2 win -> 34c / 26 XP; loss -> 5c / 5 XP)
   const practiceWin2 = calculateOutcomeRewards({

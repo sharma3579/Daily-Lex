@@ -105,6 +105,8 @@ export interface DailyAchievementContext {
     guessesUsed: number;
     hintsUsed: number;
   };
+  /** True whenever today's Daily Reward or Daily Challenge updated the streak */
+  checkStreakMilestone?: boolean;
   profile: Pick<
     PlayerProfile,
     'gamesWon' | 'streak' | 'maxStreak' | 'history'

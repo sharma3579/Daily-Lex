@@ -11,6 +11,7 @@ import {
 } from '../../game/lexEngine';
 import { AVATAR_CATALOG, BOARD_THEMES } from '../../game/storeCatalog';
 import type { GuessBucket, GuessDistribution, UserStatsRecord } from '../storage/types';
+import type { StreakNotificationEvent } from '../../game/statsManager';
 import { STORAGE_SCHEMA_VERSION } from '../storage/types';
 import { getTelegramInitData, hasNonEmptyTelegramInitData } from '../telegram/telegramApp';
 import {
@@ -40,6 +41,7 @@ export interface RawPlayerRow {
   last_daily_completed_date: string | null;
   last_daily_win_date: string | null;
   last_daily_reward_date: string | null;
+  last_streak_activity_date?: string | null;
   last_streak_freeze_date: string | null;
   last_streak_notification_date?: string | null;
   claimed_streak_milestones?: number[] | null;
@@ -131,6 +133,7 @@ export interface RawBootstrapPayload {
   dailyAttempt: RawDailyAttemptRow | null;
   solvedAnswerWord: string | null;
   coinTransactions?: CoinTransactionRecord[] | null;
+  streakEvent?: StreakNotificationEvent | null;
   inviteSummary?: RawInviteSummary | null;
 }
 
@@ -157,6 +160,7 @@ export interface MappedBootstrapState {
   claimedAchievements: AchievementId[];
   puzzleNumber: number;
   dailySession: DailyRemoteSessionState;
+  streakEvent: StreakNotificationEvent;
   inviteSummary: InviteSummaryData;
 }
 
@@ -295,6 +299,8 @@ export function mapRawPlayerToProfile(
     lastDailyCompletedKey: player.last_daily_completed_date ?? null,
     lastDailyWinDateKey: player.last_daily_win_date ?? null,
     lastDailyRewardClaimDateKey: player.last_daily_reward_date ?? null,
+    lastStreakActivityDateKey:
+      player.last_streak_activity_date ?? player.last_daily_win_date ?? null,
     ownedThemes: themes,
     activeTheme,
     ownedAvatars: avatars,
@@ -310,6 +316,27 @@ export function mapRawPlayerToProfile(
     guessDistribution: normalizeGuessDistribution(player.guess_distribution),
     updatedAt: player.updated_at ?? new Date().toISOString(),
   };
+}
+
+function normalizeStreakEvent(raw: unknown): StreakNotificationEvent {
+  if (!raw || typeof raw !== 'object') {
+    return { type: 'none' };
+  }
+  const obj = raw as Record<string, unknown>;
+  if (obj.type === 'freeze_used') {
+    return {
+      type: 'freeze_used',
+      streakKept: Math.max(0, Math.floor(Number(obj.streakKept ?? 0))),
+      freezesLeft: Math.max(0, Math.floor(Number(obj.freezesLeft ?? 0))),
+    };
+  }
+  if (obj.type === 'streak_lost') {
+    return {
+      type: 'streak_lost',
+      previousStreak: Math.max(0, Math.floor(Number(obj.previousStreak ?? 0))),
+    };
+  }
+  return { type: 'none' };
 }
 
 function parsePositivePuzzleNumber(val: unknown): number | null {
@@ -441,6 +468,7 @@ export function mapBootstrapPayload(
     claimedAchievements,
     puzzleNumber,
     dailySession,
+    streakEvent: normalizeStreakEvent(raw.streakEvent),
     inviteSummary: {
       inviteCode,
       pendingInviterCoins: Number.isFinite(pendingInviterCoins) ? Math.floor(pendingInviterCoins) : 0,
@@ -651,6 +679,7 @@ export async function claimDailyRewardRemote(
   coinsAwarded: number;
   coins: number;
   lastDailyRewardDate: string | null;
+  player?: RawPlayerRow;
 }> {
   assertWritableTelegramSession();
   const supabase = getSupabaseClient();

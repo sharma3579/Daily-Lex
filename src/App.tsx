@@ -623,6 +623,9 @@ export default function App() {
         setDailyInfo(nextInfo);
         if (authStatus === 'authenticated') {
           void refreshForDate(nextInfo.dateKey).then((refreshed) => {
+            if (refreshed?.streakEvent && refreshed.streakEvent.type !== 'none') {
+              setPendingStreakNotification(refreshed.streakEvent);
+            }
             if (mode === 'daily') {
               showToast(
                 refreshed?.puzzleNumber

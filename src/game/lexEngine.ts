@@ -90,6 +90,7 @@ export interface PlayerProfile {
   lastDailyCompletedKey: string | null;
   lastDailyWinDateKey: string | null;
   lastDailyRewardClaimDateKey: string | null;
+  lastStreakActivityDateKey?: string | null;
   ownedThemes: BoardThemeId[];
   activeTheme: BoardThemeId;
   ownedAvatars: AvatarId[];
@@ -117,6 +118,7 @@ export const DEFAULT_PROFILE: PlayerProfile = {
   lastDailyCompletedKey: null,
   lastDailyWinDateKey: null,
   lastDailyRewardClaimDateKey: null,
+  lastStreakActivityDateKey: null,
   ownedThemes: ['midnight'],
   activeTheme: 'midnight',
   ownedAvatars: ['headset', 'cyber'],
@@ -332,18 +334,20 @@ export function isConsecutiveDay(
  */
 export function getEffectiveStreak(
   profile: Pick<PlayerProfile, 'streak' | 'lastDailyWinDateKey'> & {
+    lastStreakActivityDateKey?: string | null;
     lastStreakFreezeDateKey?: string | null;
   },
   currentDateKey: string
 ): number {
-  if (profile.streak <= 0 || !profile.lastDailyWinDateKey) {
+  const lastCounted = profile.lastStreakActivityDateKey ?? profile.lastDailyWinDateKey;
+  if (profile.streak <= 0 || !lastCounted) {
     return 0;
   }
   const latestCovered =
     profile.lastStreakFreezeDateKey &&
-    profile.lastStreakFreezeDateKey > profile.lastDailyWinDateKey
+    profile.lastStreakFreezeDateKey > lastCounted
       ? profile.lastStreakFreezeDateKey
-      : profile.lastDailyWinDateKey;
+      : lastCounted;
 
   if (
     latestCovered === currentDateKey ||
@@ -676,23 +680,24 @@ export function calculateOutcomeRewards(params: {
     elapsedSeconds: params.elapsedSeconds,
   });
 
-  if (!params.won) {
-    return {
-      score: 0,
-      coinsEarned: REWARDS_CONFIG.daily.loss.coins,
-      xpEarned: REWARDS_CONFIG.daily.loss.xp,
-      streakMilestoneBonus: 0,
-      streakMilestoneXpBonus: 0,
-      milestoneDay: null,
-    };
-  }
-
-  const roundReward = REWARDS_CONFIG.daily.winByGuess[clampedGuesses];
   const {
     milestoneDay,
     bonusCoins: streakMilestoneBonus,
     bonusXp: streakMilestoneXpBonus,
   } = getUnclaimedStreakMilestone(params.nextStreak, params.claimedStreakMilestones ?? []);
+
+  if (!params.won) {
+    return {
+      score: 0,
+      coinsEarned: REWARDS_CONFIG.daily.loss.coins + streakMilestoneBonus,
+      xpEarned: REWARDS_CONFIG.daily.loss.xp + streakMilestoneXpBonus,
+      streakMilestoneBonus,
+      streakMilestoneXpBonus,
+      milestoneDay,
+    };
+  }
+
+  const roundReward = REWARDS_CONFIG.daily.winByGuess[clampedGuesses];
 
   return {
     score,

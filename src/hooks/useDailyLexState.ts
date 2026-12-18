@@ -251,6 +251,9 @@ export function useDailyLexState() {
   const failurePopupShownRef = useRef(false);
   const pendingInteractiveRetryRef = useRef<(() => Promise<boolean>) | null>(null);
   const actionLockRef = useRef<Set<string>>(new Set());
+  const serverStreakEventRef = useRef<{ dateKey: string; event: StreakNotificationEvent } | null>(
+    null
+  );
 
   useEffect(() => {
     rawProfileRef.current = rawProfile;
@@ -474,12 +477,13 @@ export function useDailyLexState() {
           !(baseProfile.claimedRankRewards ?? []).includes(r.id)
       );
 
-      const milestoneCheck = ctx.dailyRound?.won
-        ? getUnclaimedStreakMilestone(
-            baseProfile.streak,
-            baseProfile.claimedStreakMilestones ?? []
-          )
-        : { milestoneDay: null, bonusXp: 0, bonusCoins: 0 };
+      const milestoneCheck =
+        ctx.checkStreakMilestone || ctx.dailyRound
+          ? getUnclaimedStreakMilestone(
+              baseProfile.streak,
+              baseProfile.claimedStreakMilestones ?? []
+            )
+          : { milestoneDay: null, bonusXp: 0, bonusCoins: 0 };
 
       const achievementIdsToCredit = syncedRecord.appliedUnlocks.map((a) => a.id);
 
@@ -680,7 +684,8 @@ export function useDailyLexState() {
       resolvedId: string,
       serverProfile: UserStatsRecord,
       serverSession: DailyRemoteSessionState,
-      serverClaimedAchievements: readonly AchievementId[] = []
+      serverClaimedAchievements: readonly AchievementId[] = [],
+      serverStreakEvent: StreakNotificationEvent = { type: 'none' }
     ) => {
       const queued = loadPendingSyncQueue(resolvedId);
       setPendingSyncCount(queued.length);
@@ -689,7 +694,7 @@ export function useDailyLexState() {
       if (queued.length > 0) {
         const cached = storageRepository.loadProfileSync();
         if (cached.userId === resolvedId) {
-          // Keep server-authoritative inventory, coins, XP, and daily stats; only preserve active equip choice if pending equip exists
+          // Keep server-authoritative inventory, coins, XP, streak, and daily stats; only preserve active equip choice if pending equip exists
           const hasPendingEquipTheme = queued.some(
             (op) => op.type === 'equip_cosmetic' && op.itemType === 'theme'
           );
@@ -710,6 +715,13 @@ export function useDailyLexState() {
         }
       }
 
+      if (serverStreakEvent.type !== 'none') {
+        serverStreakEventRef.current = {
+          dateKey: serverSession.dateKey,
+          event: serverStreakEvent,
+        };
+      }
+
       persistProfileLocally(activeProfile);
       setDailySession(serverSession);
 
@@ -718,6 +730,7 @@ export function useDailyLexState() {
         activeProfile,
         {
           mode: 'daily',
+          checkStreakMilestone: activeProfile.streak > 0,
           profile: activeProfile,
         },
         {
@@ -817,7 +830,8 @@ export function useDailyLexState() {
           resolvedId,
           bootstrap.profile,
           bootstrap.dailySession,
-          bootstrap.claimedAchievements
+          bootstrap.claimedAchievements,
+          bootstrap.streakEvent
         );
         setAuthStatus('authenticated');
         authStatusRef.current = 'authenticated';
@@ -879,7 +893,11 @@ export function useDailyLexState() {
   const refreshForDate = useCallback(
     async (
       dateKey: string
-    ): Promise<{ puzzleNumber: number; dateKey: string } | null> => {
+    ): Promise<{
+      puzzleNumber: number;
+      dateKey: string;
+      streakEvent: StreakNotificationEvent;
+    } | null> => {
       if (authStatus !== 'authenticated') return null;
       if (previewModeRef.current) {
         const previewBootstrap = buildPreviewBootstrapState(dateKey);
@@ -889,6 +907,7 @@ export function useDailyLexState() {
         return {
           puzzleNumber: previewBootstrap.puzzleNumber,
           dateKey: previewBootstrap.dailySession.dateKey,
+          streakEvent: previewBootstrap.streakEvent,
         };
       }
       if (isDeviceOffline()) return null;
@@ -915,11 +934,13 @@ export function useDailyLexState() {
           bootstrap.telegramId,
           bootstrap.profile,
           bootstrap.dailySession,
-          bootstrap.claimedAchievements
+          bootstrap.claimedAchievements,
+          bootstrap.streakEvent
         );
         return {
           puzzleNumber: bootstrap.puzzleNumber,
           dateKey: bootstrap.dailySession.dateKey,
+          streakEvent: bootstrap.streakEvent,
         };
       } catch {
         // Keep current local state if rollover refresh fails while offline
@@ -989,15 +1010,45 @@ export function useDailyLexState() {
             idempotencyKey,
           });
           if (!res.claimed) {
-            persistProfileLocally(current);
+            if (res.player) {
+              persistProfileLocally(mergeRemotePlayerProfile(res.player, current));
+            } else {
+              persistProfileLocally(current);
+            }
             return { claimed: false, coinsAwarded: 0 };
           }
-          const syncedProfile: UserStatsRecord = {
-            ...localRes.nextProfile,
-            coins: Math.max(0, Number(res.coins ?? localRes.nextProfile.coins)),
-            lastDailyRewardClaimDateKey: res.lastDailyRewardDate ?? dateKey,
-          };
+          const previousLevel = Math.max(current.level, getLevelInfo(current.xp).level);
+          let syncedProfile: UserStatsRecord = res.player
+            ? mergeRemotePlayerProfile(res.player, current)
+            : {
+                ...localRes.nextProfile,
+                coins: Math.max(0, Number(res.coins ?? localRes.nextProfile.coins)),
+                lastDailyRewardClaimDateKey: res.lastDailyRewardDate ?? dateKey,
+              };
           persistProfileLocally(syncedProfile);
+
+          // Immediately claim any 7 / 14 / 30+ day streak milestone unlocked by this Daily Reward
+          const prog = await syncProgressionAndAchievements(
+            playerIdRef.current,
+            syncedProfile,
+            {
+              mode: 'daily',
+              checkStreakMilestone: true,
+              profile: syncedProfile,
+            },
+            {
+              serverClaimedAchievementIds: Array.isArray(res.player?.claimed_achievements)
+                ? (res.player.claimed_achievements as AchievementId[])
+                : undefined,
+              previousLevel,
+            }
+          );
+          syncedProfile = prog.nextProfile;
+          if (prog.newlyReachedLevel && prog.levelUpCoinsAwarded > 0) {
+            queueLevelUpPopupIfNeeded(syncedProfile, prog.newlyReachedLevel, prog.levelUpCoinsAwarded);
+          }
+          queueRankUpPopupIfNeeded(prog.newlyCompletedRanks);
+
           failurePopupShownRef.current = false;
           return { claimed: true, coinsAwarded: res.coinsAwarded };
         } catch (err) {
@@ -1020,7 +1071,14 @@ export function useDailyLexState() {
         actionLockRef.current.delete(lockKey);
       }
     },
-    [enqueueAndNotifySaveFailure, notifyPreviewBlocked, persistProfileLocally]
+    [
+      enqueueAndNotifySaveFailure,
+      notifyPreviewBlocked,
+      persistProfileLocally,
+      queueLevelUpPopupIfNeeded,
+      queueRankUpPopupIfNeeded,
+      syncProgressionAndAchievements,
+    ]
   );
 
   const requestDailyHint = useCallback(
@@ -1793,16 +1851,21 @@ export function useDailyLexState() {
   const checkAndReconcileStreak = useCallback(
     async (dateKey: string): Promise<StreakNotificationEvent> => {
       if (previewModeRef.current) {
-        return { type: 'none' };
+        const current = rawProfileRef.current;
+        const { nextProfile, event } = evaluateStreakReconciliation(current, dateKey);
+        if (event.type !== 'none') {
+          persistProfileLocally(nextProfile);
+        }
+        return event;
       }
-      const current = rawProfileRef.current;
-      const { nextProfile, event } = evaluateStreakReconciliation(current, dateKey);
 
-      if (event.type !== 'none') {
-        persistProfileLocally(nextProfile);
+      // Live Telegram sessions rely strictly on server-authoritative reconciliation from get_player_bootstrap
+      const pending = serverStreakEventRef.current;
+      if (pending && pending.dateKey === dateKey) {
+        serverStreakEventRef.current = null;
+        return pending.event;
       }
-
-      return event;
+      return { type: 'none' };
     },
     [persistProfileLocally]
   );

@@ -245,3 +245,49 @@ test('mapBootstrapPayload strictly rejects missing or invalid server puzzleNumbe
   assert.equal(withHistory.profile.history.length, 1);
   assert.equal(withHistory.profile.history[0].puzzleNumber, 1);
 });
+
+test('mapBootstrapPayload maps last_streak_activity_date and server streakEvent notifications safely', () => {
+  const freezePayload = mapBootstrapPayload(
+    createBasePayload({
+      player: {
+        ...createBasePayload().player,
+        streak: 6,
+        best_streak: 8,
+        streak_freezes: 0,
+        last_streak_activity_date: '2026-12-15',
+        last_streak_freeze_date: '2026-12-16',
+      },
+      streakEvent: {
+        type: 'freeze_used',
+        streakKept: 6,
+        freezesLeft: 0,
+      },
+    }),
+    '2026-12-17'
+  );
+  assert.equal(freezePayload.profile.lastStreakActivityDateKey, '2026-12-15');
+  assert.equal(freezePayload.profile.lastStreakFreezeDateKey, '2026-12-16');
+  assert.deepEqual(freezePayload.streakEvent, {
+    type: 'freeze_used',
+    streakKept: 6,
+    freezesLeft: 0,
+  });
+
+  const lostPayload = mapBootstrapPayload(
+    createBasePayload({
+      streakEvent: {
+        type: 'streak_lost',
+        previousStreak: 5,
+      },
+    }),
+    '2026-12-17'
+  );
+  assert.deepEqual(lostPayload.streakEvent, {
+    type: 'streak_lost',
+    previousStreak: 5,
+  });
+
+  const defaultPayload = mapBootstrapPayload(createBasePayload(), '2026-12-17');
+  assert.deepEqual(defaultPayload.streakEvent, { type: 'none' });
+});
+

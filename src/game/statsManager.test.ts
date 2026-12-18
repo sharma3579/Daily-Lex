@@ -15,6 +15,7 @@ import {
   statsReducer,
 } from './statsManager';
 import { createDefaultStatsRecord } from '../services/storage/localStorageRepository';
+import type { UserStatsRecord } from '../services/storage/types';
 
 test('computeWinRate handles zero games and rounding accurately', () => {
   assert.equal(computeWinRate(0, 0), 0);
@@ -92,12 +93,13 @@ test('reconcileStreakForDate resets streak when a calendar day is missed without
   assert.equal(missed.maxStreak, 4);
 });
 
-test('daily loss resets streak to 0 and awards 10 consolation coins and 20 XP', () => {
+test('daily loss continues streak (+1) without resetting to 0 and awards 10 consolation coins and 20 XP', () => {
   const initial = {
     ...createDefaultStatsRecord(),
     streak: 5,
     maxStreak: 5,
     lastDailyWinDateKey: '2026-12-04',
+    lastStreakActivityDateKey: '2026-12-04',
   };
 
   const { nextProfile, score, coinsEarned, xpEarned } = applyRoundOutcome(initial, {
@@ -114,10 +116,13 @@ test('daily loss resets streak to 0 and awards 10 consolation coins and 20 XP', 
   assert.equal(score, 0);
   assert.equal(coinsEarned, 10);
   assert.equal(xpEarned, 20);
-  assert.equal(nextProfile.streak, 0);
-  assert.equal(nextProfile.maxStreak, 5);
+  assert.equal(nextProfile.streak, 6);
+  assert.equal(nextProfile.maxStreak, 6);
   assert.equal(nextProfile.gamesPlayed, 1);
   assert.equal(nextProfile.gamesWon, 0);
+  assert.equal(nextProfile.lastDailyCompletedKey, '2026-12-05');
+  assert.equal(nextProfile.lastDailyWinDateKey, '2026-12-04');
+  assert.equal(nextProfile.lastStreakActivityDateKey, '2026-12-05');
   assert.equal(nextProfile.coins, initial.coins + 10);
   assert.equal(nextProfile.xp, 20);
 });
@@ -393,3 +398,212 @@ test('evaluateStreakReconciliation accurately produces freeze_used, streak_lost,
   assert.equal(resZero.nextProfile.streak, 0);
   assert.equal(resZero.nextProfile.streakFreezes, 1);
 });
+
+test('Daily Reward only increments streak, and Daily Challenge + Daily Reward on the same day counts only once', () => {
+  const day1Start = createDefaultStatsRecord();
+
+  // Case A: Daily Reward only on Day 1 starts streak at 1
+  const day1Reward = claimDailyReward(day1Start, '2026-12-10');
+  assert.equal(day1Reward.claimed, true);
+  assert.equal(day1Reward.nextProfile.streak, 1);
+  assert.equal(day1Reward.nextProfile.maxStreak, 1);
+  assert.equal(day1Reward.nextProfile.lastStreakActivityDateKey, '2026-12-10');
+
+  // Playing & losing Daily Challenge later on Day 1 must NOT double-increment streak
+  const day1Loss = applyRoundOutcome(day1Reward.nextProfile, {
+    mode: 'daily',
+    puzzleNumber: 1,
+    dateKey: '2026-12-10',
+    targetWord: 'CRANE',
+    guessesUsed: 6,
+    won: false,
+    elapsedSeconds: 80,
+    hintsUsed: 0,
+  });
+  assert.equal(day1Loss.nextProfile.streak, 1);
+  assert.equal(day1Loss.nextProfile.maxStreak, 1);
+  assert.equal(day1Loss.nextProfile.lastStreakActivityDateKey, '2026-12-10');
+
+  // Case B: Day 2 finishes Daily Challenge (loss) first -> streak becomes 2
+  const day2Loss = applyRoundOutcome(day1Loss.nextProfile, {
+    mode: 'daily',
+    puzzleNumber: 2,
+    dateKey: '2026-12-11',
+    targetWord: 'PLANT',
+    guessesUsed: 6,
+    won: false,
+    elapsedSeconds: 95,
+    hintsUsed: 0,
+  });
+  assert.equal(day2Loss.nextProfile.streak, 2);
+  assert.equal(day2Loss.nextProfile.maxStreak, 2);
+  assert.equal(day2Loss.nextProfile.lastStreakActivityDateKey, '2026-12-11');
+
+  // Claiming Daily Reward later on Day 2 awards coins, but streak remains 2
+  const day2Reward = claimDailyReward(day2Loss.nextProfile, '2026-12-11');
+  assert.equal(day2Reward.claimed, true);
+  assert.equal(day2Reward.coinsAwarded, 30);
+  assert.equal(day2Reward.nextProfile.streak, 2);
+  assert.equal(day2Reward.nextProfile.maxStreak, 2);
+
+  // Day 3: Daily Reward only continues streak to 3
+  const day3Reward = claimDailyReward(day2Reward.nextProfile, '2026-12-12');
+  assert.equal(day3Reward.nextProfile.streak, 3);
+  assert.equal(day3Reward.nextProfile.maxStreak, 3);
+});
+
+test('Missed days (1 day with/without freeze, 2+ days) followed by Daily Reward starts/continues streak accurately', () => {
+  // 1 missed day WITH freeze: Dec 10 counted -> Dec 11 missed -> Dec 12 claim Daily Reward
+  const withFreeze = {
+    ...createDefaultStatsRecord(),
+    streak: 4,
+    maxStreak: 4,
+    streakFreezes: 1,
+    lastStreakActivityDateKey: '2026-12-10',
+  };
+  const dec12RewardWithFreeze = claimDailyReward(withFreeze, '2026-12-12');
+  assert.equal(dec12RewardWithFreeze.nextProfile.streak, 5);
+  assert.equal(dec12RewardWithFreeze.nextProfile.maxStreak, 5);
+  assert.equal(dec12RewardWithFreeze.nextProfile.streakFreezes, 0);
+  assert.equal(dec12RewardWithFreeze.nextProfile.lastStreakFreezeDateKey, null);
+
+  // 1 missed day WITHOUT freeze: Dec 10 counted -> Dec 11 missed -> Dec 12 resets to 0 then starts at 1
+  const noFreeze = {
+    ...createDefaultStatsRecord(),
+    streak: 4,
+    maxStreak: 4,
+    streakFreezes: 0,
+    lastStreakActivityDateKey: '2026-12-10',
+  };
+  const dec12Reconcile = evaluateStreakReconciliation(noFreeze, '2026-12-12');
+  assert.equal(dec12Reconcile.event.type, 'streak_lost');
+  assert.equal(dec12Reconcile.nextProfile.streak, 0);
+  const dec12AfterReset = claimDailyReward(dec12Reconcile.nextProfile, '2026-12-12');
+  assert.equal(dec12AfterReset.nextProfile.streak, 1);
+  assert.equal(dec12AfterReset.nextProfile.maxStreak, 4);
+
+  // 2 missed days WITH freezes owned: Dec 10 counted -> Dec 11 & 12 missed -> Dec 13 uses 0 freezes, resets to 0, then starts at 1
+  const twoMissedWithFreezes = {
+    ...createDefaultStatsRecord(),
+    streak: 9,
+    maxStreak: 9,
+    streakFreezes: 3,
+    lastStreakActivityDateKey: '2026-12-10',
+  };
+  const dec13Reconcile = evaluateStreakReconciliation(twoMissedWithFreezes, '2026-12-13');
+  assert.equal(dec13Reconcile.event.type, 'streak_lost');
+  assert.equal(dec13Reconcile.nextProfile.streak, 0);
+  assert.equal(dec13Reconcile.nextProfile.streakFreezes, 3);
+  const dec13Loss = applyRoundOutcome(dec13Reconcile.nextProfile, {
+    mode: 'daily',
+    puzzleNumber: 12,
+    dateKey: '2026-12-13',
+    targetWord: 'EARTH',
+    guessesUsed: 6,
+    won: false,
+    elapsedSeconds: 70,
+    hintsUsed: 0,
+  });
+  assert.equal(dec13Loss.nextProfile.streak, 1);
+  assert.equal(dec13Loss.nextProfile.streakFreezes, 3);
+});
+
+test('Milestones (7, 14, 30, 45) award once whether reached via Daily Reward or Daily Challenge loss', () => {
+  // Reach Day 7 via Daily Reward
+  const beforeDay7 = {
+    ...createDefaultStatsRecord(),
+    coins: 100,
+    xp: 0,
+    streak: 6,
+    maxStreak: 6,
+    lastStreakActivityDateKey: '2026-12-10',
+  };
+  const day7Reward = claimDailyReward(beforeDay7, '2026-12-11');
+  assert.equal(day7Reward.nextProfile.streak, 7);
+  assert.equal(day7Reward.nextProfile.maxStreak, 7);
+  // 100 base + 30 Daily Reward + 100 Day-7 Milestone = 230 coins; +30 XP
+  assert.equal(day7Reward.nextProfile.coins, 230);
+  assert.equal(day7Reward.nextProfile.xp, 30);
+  assert.deepEqual(day7Reward.nextProfile.claimedStreakMilestones, [7]);
+
+  // Later on Day 7, finishing Daily Challenge (win) must NOT re-increment streak or re-award Day 7 milestone
+  const day7Win = applyRoundOutcome(day7Reward.nextProfile, {
+    mode: 'daily',
+    puzzleNumber: 7,
+    dateKey: '2026-12-11',
+    targetWord: 'PLANT',
+    guessesUsed: 3,
+    won: true,
+    elapsedSeconds: 45,
+    hintsUsed: 0,
+  });
+  assert.equal(day7Win.nextProfile.streak, 7);
+  assert.equal(day7Win.streakMilestoneBonus, 0);
+  assert.equal(day7Win.nextProfile.coins, 230 + 55);
+
+  // Reach Day 14 via Daily Challenge LOSS
+  const beforeDay14 = {
+    ...day7Win.nextProfile,
+    streak: 13,
+    maxStreak: 13,
+    lastStreakActivityDateKey: '2026-12-17',
+  };
+  const day14Loss = applyRoundOutcome(beforeDay14, {
+    mode: 'daily',
+    puzzleNumber: 14,
+    dateKey: '2026-12-18',
+    targetWord: 'STONE',
+    guessesUsed: 6,
+    won: false,
+    elapsedSeconds: 110,
+    hintsUsed: 0,
+  });
+  assert.equal(day14Loss.nextProfile.streak, 14);
+  assert.equal(day14Loss.nextProfile.maxStreak, 14);
+  assert.equal(day14Loss.milestoneDayReached, 14);
+  assert.equal(day14Loss.streakMilestoneBonus, 150);
+  assert.equal(day14Loss.streakMilestoneXpBonus, 45);
+  assert.deepEqual(day14Loss.nextProfile.claimedStreakMilestones, [7, 14]);
+});
+
+test('Two-device serialized reconciliation & action simulation never double-uses freeze, double-increments streak, or double-pays coins', () => {
+  // Simulates serialized FOR UPDATE row access when Device A and Device B open simultaneously on Dec 12
+  let dbPlayer: UserStatsRecord = {
+    ...createDefaultStatsRecord(),
+    coins: 150,
+    streak: 6,
+    maxStreak: 6,
+    streakFreezes: 1,
+    lastStreakActivityDateKey: '2026-12-10',
+  };
+
+  // Device A opens first: consumes freeze for Dec 11, returns freeze_used event
+  const deviceAOpen = evaluateStreakReconciliation(dbPlayer, '2026-12-12');
+  dbPlayer = deviceAOpen.nextProfile;
+  assert.equal(deviceAOpen.event.type, 'freeze_used');
+  assert.equal(dbPlayer.streak, 6);
+  assert.equal(dbPlayer.streakFreezes, 0);
+
+  // Device B opens immediately after against committed row: gets 'none', no second freeze deducted
+  const deviceBOpen = evaluateStreakReconciliation(dbPlayer, '2026-12-12');
+  dbPlayer = deviceBOpen.nextProfile;
+  assert.equal(deviceBOpen.event.type, 'none');
+  assert.equal(dbPlayer.streak, 6);
+  assert.equal(dbPlayer.streakFreezes, 0);
+
+  // Device A claims Daily Reward -> streak becomes 7 + Day-7 milestone (+30 +100 = +130 coins)
+  const deviceAClaim = claimDailyReward(dbPlayer, '2026-12-12');
+  dbPlayer = deviceAClaim.nextProfile;
+  assert.equal(deviceAClaim.claimed, true);
+  assert.equal(dbPlayer.streak, 7);
+  assert.equal(dbPlayer.coins, 280);
+
+  // Device B taps Daily Reward right after -> rejected idempotently (claimed: false, 0 coins, streak stays 7)
+  const deviceBClaim = claimDailyReward(dbPlayer, '2026-12-12');
+  dbPlayer = deviceBClaim.nextProfile;
+  assert.equal(deviceBClaim.claimed, false);
+  assert.equal(deviceBClaim.coinsAwarded, 0);
+  assert.equal(dbPlayer.streak, 7);
+  assert.equal(dbPlayer.coins, 280);
+});
+

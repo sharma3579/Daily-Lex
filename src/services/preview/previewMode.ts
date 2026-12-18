@@ -165,6 +165,7 @@ export function buildPreviewBootstrapState(dateKey: string): MappedBootstrapStat
     lastDailyCompletedKey: prev1,
     lastDailyWinDateKey: prev1,
     lastDailyRewardClaimDateKey: null,
+    lastStreakActivityDateKey: prev1,
     ownedThemes: ['midnight', 'ocean'],
     activeTheme: 'midnight',
     ownedAvatars: ['headset', 'cyber', 'owl'],
@@ -201,6 +202,7 @@ export function buildPreviewBootstrapState(dateKey: string): MappedBootstrapStat
       coinsEarned: 0,
       xpEarned: 0,
     },
+    streakEvent: { type: 'none' },
     inviteSummary: {
       inviteCode: PREVIEW_INVITE_CODE,
       pendingInviterCoins: 0,
