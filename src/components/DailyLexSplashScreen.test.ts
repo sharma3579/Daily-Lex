@@ -96,10 +96,22 @@ test('DailyLexSplashScreen markup complies with design specs, Stitch radii, retr
   assert.match(source, /retryAttempt/);
   assert.match(source, /\[minDurationMs, timeoutMs, retryAttempt\]/);
 
-  // Verify DailyLex brand logo and exact Stitch radii
+  const logoPath = resolve(process.cwd(), 'src/components/DailyLexLogo.tsx');
+  const logoSource = readFileSync(logoPath, 'utf-8');
+  const titlePath = resolve(process.cwd(), 'src/components/TitleScreen.tsx');
+  const titleSource = readFileSync(titlePath, 'utf-8');
+
+  // Verify DailyLex brand logo and exact Stitch radii via shared DailyLexLogo
   assert.match(source, /DailyLex/);
+  assert.match(source, /<DailyLexLogo\s*\/>/);
+  assert.match(titleSource, /<DailyLexLogo\s*\/>/);
+  assert.match(logoSource, /data-testid="dailylex-logo"/);
+  assert.match(logoSource, /rounded-\[16px\]/);
+  assert.match(logoSource, /rounded-\[6px\]/);
+  assert.match(logoSource, /bg-\[#10B981\][\s\S]*?>\s*D\s*<\/div>/);
+  assert.match(logoSource, /bg-\[#F59E0B\][\s\S]*?>\s*L\s*<\/div>/);
+  assert.equal((logoSource.match(/bg-\[#2D3449\]/g) ?? []).length, 2);
   assert.match(source, /rounded-\[16px\]/);
-  assert.match(source, /rounded-\[6px\]/);
   assert.match(source, /rounded-\[12px\]/);
 
   // Verify five LOADS letter tiles with dynamic slate-to-color wave classes

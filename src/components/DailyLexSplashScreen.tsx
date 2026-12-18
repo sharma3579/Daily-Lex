@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
+import { DailyLexLogo } from './DailyLexLogo';
 
 interface DailyLexSplashScreenProps {
   isDataReady: boolean;
@@ -177,16 +178,7 @@ export function DailyLexSplashScreen({
       >
         {/* DailyLex Logo: 2x2 Rounded Square Tile Grid (D in green, L in amber) + Bold Wordmark */}
         <div className="flex items-center gap-3.5 mb-10">
-          <div className="w-12 h-12 rounded-[16px] bg-[#131B2E]/95 border border-[#283044] p-1.5 grid grid-cols-2 gap-1 shadow-lg">
-            <div className="rounded-[6px] bg-[#10B981] border border-[#4EDEA3]/50 flex items-center justify-center font-home-headline font-extrabold text-[11px] leading-none text-[#002113]">
-              D
-            </div>
-            <div className="rounded-[6px] bg-[#2D3449] border border-[#6F778E]/30" />
-            <div className="rounded-[6px] bg-[#2D3449] border border-[#6F778E]/30" />
-            <div className="rounded-[6px] bg-[#F59E0B] border border-[#FFB95F]/50 flex items-center justify-center font-home-headline font-extrabold text-[11px] leading-none text-[#2A1700]">
-              L
-            </div>
-          </div>
+          <DailyLexLogo />
           <span className="font-home-headline font-extrabold text-[28px] leading-[34px] tracking-[-0.5px] text-[#EEF0FF]">
             DailyLex
           </span>

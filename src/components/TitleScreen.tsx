@@ -26,6 +26,7 @@ import {
   saveDailyRewardCycleRecord,
 } from '../game/dailyRewardConfig';
 import { CoinIcon } from './CoinIcon';
+import { DailyLexLogo } from './DailyLexLogo';
 import { DailyRewardModal } from './DailyRewardModal';
 import { PlayerAvatar } from './PlayerAvatar';
 import { RankBadge } from './RankBadge';
@@ -435,19 +436,7 @@ export function TitleScreen({
           {/* 2. Hero Area: 2x2 Tile Mark + Wordmark + Puzzle Number & Date */}
           <section className="flex flex-col items-center text-center pt-1 animate-card-in">
             <div className="flex items-center gap-3 mb-1.5">
-              <div
-                className="grid grid-cols-2 gap-1 p-1 rounded-[12px] bg-[#171F33] border border-[#283044] shadow-md"
-                aria-hidden="true"
-              >
-                <span className="w-4 h-4 rounded-[6px] bg-[#10B981] text-[#002113] font-home-display text-[11px] font-bold flex items-center justify-center">
-                  D
-                </span>
-                <span className="w-4 h-4 rounded-[6px] bg-[#F59E0B] text-[#2A1700] font-home-display text-[11px] font-bold flex items-center justify-center">
-                  L
-                </span>
-                <span className="w-4 h-4 rounded-[6px] bg-[#2D3449] border border-[#283044]" />
-                <span className="w-4 h-4 rounded-[6px] bg-[#10B981]/60 border border-[#4EDEA3]/40" />
-              </div>
+              <DailyLexLogo />
               <h1 className="font-home-display text-[28px] leading-[34px] tracking-[-0.5px] font-extrabold text-[#EEF0FF]">
                 DailyLex
               </h1>
