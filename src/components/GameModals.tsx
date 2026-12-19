@@ -359,62 +359,97 @@ export function OutcomeModal({
         </div>
 
         {/* Sharing & Next Actions */}
-        <div className="flex flex-col gap-2">
-          <button
-            type="button"
-            onClick={handleTelegramShare}
-            className="w-full min-h-[46px] px-4 py-2.5 rounded-xl bg-[#1F2D42] hover:bg-[#293B56] text-white font-display font-bold text-base flex items-center justify-center gap-2 shadow-sm transition-colors cursor-pointer"
-          >
-            <Send className="w-4 h-4 text-[#7DD3FC]" />
-            <span>{shareFeedback === 'shared' ? 'Ready to Share' : 'Share Scorecard'}</span>
-          </button>
-
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={handleCopyTextOrImage}
-              className="min-h-[44px] px-3 py-2 rounded-xl bg-[#E7F1F8] hover:bg-[#DCEAF4] border border-[#C6DAEA] text-[#132238] font-semibold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-            >
-              {shareFeedback === 'copied' ? (
-                <Check className="w-4 h-4 text-[#0E8F50]" />
-              ) : (
-                <Share2 className="w-4 h-4" />
-              )}
-              <span>{shareFeedback === 'copied' ? 'Copied' : 'Copy Text'}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleDownloadPng}
-              disabled={!scorecard.dataUrl}
-              className="min-h-[44px] px-3 py-2 rounded-xl bg-[#E7F1F8] hover:bg-[#DCEAF4] disabled:opacity-50 border border-[#C6DAEA] text-[#132238] font-semibold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-            >
-              <Download className="w-4 h-4" />
-              <span>Save PNG</span>
-            </button>
-          </div>
-
-          <div className="grid grid-cols-2 gap-2 pt-1">
+        {mode === 'practice' ? (
+          <div className="flex flex-col gap-2">
             <button
               type="button"
               data-start="true"
+              data-testid="outcome-next-puzzle-btn"
               onClick={onPlayPractice}
-              className="min-h-[46px] px-3 py-2.5 rounded-xl bg-[#17B96B] hover:bg-[#19CC76] text-white font-display font-bold text-sm flex items-center justify-center gap-1.5 shadow-sm transition-colors cursor-pointer"
+              className="w-full min-h-[48px] px-4 py-2.5 rounded-xl bg-[#17B96B] hover:bg-[#19CC76] text-white font-display font-bold text-base flex items-center justify-center gap-2 shadow-sm transition-colors cursor-pointer"
             >
-              <Sparkles className="w-4 h-4" />
-              <span>Practice Word</span>
+              <Play className="w-4 h-4 fill-current" />
+              <span>Next Puzzle</span>
             </button>
 
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={handleTelegramShare}
+                className="min-h-[46px] px-3 py-2.5 rounded-xl bg-[#1F2D42] hover:bg-[#293B56] text-white font-display font-bold text-sm flex items-center justify-center gap-1.5 shadow-sm transition-colors cursor-pointer"
+              >
+                <Send className="w-4 h-4 text-[#7DD3FC]" />
+                <span>{shareFeedback === 'shared' ? 'Ready to Share' : 'Share Scorecard'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={onReturnTitle}
+                className="min-h-[46px] px-3 py-2.5 rounded-xl bg-transparent hover:bg-[#E7F1F8] border border-[#D4E4F0] text-[#35516B] font-semibold text-sm flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+              >
+                <Home className="w-4 h-4" />
+                <span>Title Menu</span>
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="flex flex-col gap-2">
             <button
               type="button"
-              onClick={onReturnTitle}
-              className="min-h-[46px] px-3 py-2.5 rounded-xl bg-transparent hover:bg-[#E7F1F8] border border-[#D4E4F0] text-[#35516B] font-semibold text-sm flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+              onClick={handleTelegramShare}
+              className="w-full min-h-[46px] px-4 py-2.5 rounded-xl bg-[#1F2D42] hover:bg-[#293B56] text-white font-display font-bold text-base flex items-center justify-center gap-2 shadow-sm transition-colors cursor-pointer"
             >
-              <Home className="w-4 h-4" />
-              <span>Title Menu</span>
+              <Send className="w-4 h-4 text-[#7DD3FC]" />
+              <span>{shareFeedback === 'shared' ? 'Ready to Share' : 'Share Scorecard'}</span>
             </button>
+
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={handleCopyTextOrImage}
+                className="min-h-[44px] px-3 py-2 rounded-xl bg-[#E7F1F8] hover:bg-[#DCEAF4] border border-[#C6DAEA] text-[#132238] font-semibold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+              >
+                {shareFeedback === 'copied' ? (
+                  <Check className="w-4 h-4 text-[#0E8F50]" />
+                ) : (
+                  <Share2 className="w-4 h-4" />
+                )}
+                <span>{shareFeedback === 'copied' ? 'Copied' : 'Copy Text'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleDownloadPng}
+                disabled={!scorecard.dataUrl}
+                className="min-h-[44px] px-3 py-2 rounded-xl bg-[#E7F1F8] hover:bg-[#DCEAF4] disabled:opacity-50 border border-[#C6DAEA] text-[#132238] font-semibold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+              >
+                <Download className="w-4 h-4" />
+                <span>Save PNG</span>
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 pt-1">
+              <button
+                type="button"
+                data-start="true"
+                onClick={onPlayPractice}
+                className="min-h-[46px] px-3 py-2.5 rounded-xl bg-[#17B96B] hover:bg-[#19CC76] text-white font-display font-bold text-sm flex items-center justify-center gap-1.5 shadow-sm transition-colors cursor-pointer"
+              >
+                <Sparkles className="w-4 h-4" />
+                <span>Practice Word</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={onReturnTitle}
+                className="min-h-[46px] px-3 py-2.5 rounded-xl bg-transparent hover:bg-[#E7F1F8] border border-[#D4E4F0] text-[#35516B] font-semibold text-sm flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+              >
+                <Home className="w-4 h-4" />
+                <span>Title Menu</span>
+              </button>
+            </div>
           </div>
-        </div>
+        )}
       </div>
     </div>
   );

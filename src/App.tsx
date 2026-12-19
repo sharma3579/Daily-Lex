@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { Home, Lightbulb, Settings, Store, Trophy } from 'lucide-react';
+import { Home, Lightbulb, Play, Settings, Store, Trophy } from 'lucide-react';
 import {
   AvatarId,
   GameMode,
@@ -1896,9 +1896,23 @@ export default function App() {
                   lastRevealedRow={lastRevealedRow}
                   wonRow={wonRow}
                   hintedLetters={hintedLetters}
+                  locked={mode === 'practice' && roundWon !== null}
                   theme={activeTheme}
                   tilePalette={tilePalette}
                 />
+
+                {mode === 'practice' && gameStatus === 'gameover' && roundWon !== null && (
+                  <button
+                    type="button"
+                    data-start="true"
+                    data-testid="board-next-puzzle-btn"
+                    onClick={() => startGame('practice')}
+                    className="w-full max-w-[336px] sm:max-w-[356px] min-h-[46px] px-4 py-2.5 rounded-xl bg-[#17B96B] hover:bg-[#19CC76] active:scale-[0.99] text-white font-display font-bold text-sm sm:text-base flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3]"
+                  >
+                    <Play className="w-4 h-4 fill-current" aria-hidden="true" />
+                    <span>Next Puzzle</span>
+                  </button>
+                )}
               </div>
 
               {/* Bottom 3-Row QWERTY On-Screen Keyboard + Shared Bottom Navigation Bar */}
@@ -1907,6 +1921,7 @@ export default function App() {
                   keyStates={keyboardStates}
                   canSubmit={canSubmit}
                   disabled={isBoardLocked}
+                  lockedVisual={mode === 'practice' && roundWon !== null}
                   theme={activeTheme}
                   tilePalette={tilePalette}
                   onKeyPress={handleKeyInput}

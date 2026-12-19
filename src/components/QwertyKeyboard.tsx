@@ -8,6 +8,7 @@ interface QwertyKeyboardProps {
   keyStates: Readonly<Record<string, TileState>>;
   canSubmit: boolean;
   disabled: boolean;
+  lockedVisual?: boolean;
   theme: BoardThemeDefinition;
   tilePalette?: ResolvedTilePalette;
   onKeyPress: (key: string) => void;
@@ -60,14 +61,32 @@ export function QwertyKeyboard({
   keyStates,
   canSubmit,
   disabled,
+  lockedVisual = false,
   theme,
   tilePalette,
   onKeyPress,
 }: QwertyKeyboardProps) {
+  const isLocked = disabled && lockedVisual;
+  const disabledClass = isLocked
+    ? 'disabled:opacity-35 disabled:grayscale disabled:cursor-not-allowed disabled:pointer-events-none disabled:active:scale-100'
+    : 'disabled:opacity-60';
+  const enterDisabledClass = isLocked
+    ? 'disabled:opacity-35 disabled:grayscale disabled:cursor-not-allowed disabled:pointer-events-none disabled:active:scale-100'
+    : 'disabled:opacity-55';
+  const effectiveCanSubmit = canSubmit && !isLocked;
+
+  const handlePress = (key: string, target: HTMLButtonElement) => {
+    target.blur();
+    if (disabled) return;
+    onKeyPress(key);
+  };
+
   return (
     <section
       aria-label="On-screen QWERTY keyboard"
+      aria-disabled={isLocked ? 'true' : undefined}
       data-testid="qwerty-keyboard"
+      data-locked={isLocked ? 'true' : undefined}
       className={`w-full max-w-[430px] mx-auto select-none shrink-0 rounded-[16px] ${theme.keyboardShellClass}`}
     >
       <div className="flex flex-col gap-1.5">
@@ -82,13 +101,10 @@ export function QwertyKeyboard({
                 type="button"
                 data-key={key}
                 disabled={disabled}
-                onClick={(e) => {
-                  e.currentTarget.blur();
-                  onKeyPress(key);
-                }}
+                onClick={(e) => handlePress(key, e.currentTarget)}
                 aria-label={ariaLabel}
                 style={getKeySwatchStyle(tilePalette, state)}
-                className={`min-h-[44px] sm:min-h-[46px] rounded-[6px] font-home-display text-[13px] font-semibold flex items-center justify-center active:scale-95 transition-transform duration-100 disabled:opacity-60 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3] ${getLetterKeyClasses(
+                className={`min-h-[44px] sm:min-h-[46px] rounded-[6px] font-home-display text-[13px] font-semibold flex items-center justify-center active:scale-95 transition-transform duration-100 ${disabledClass} cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3] ${getLetterKeyClasses(
                   theme,
                   state
                 )}`}
@@ -110,13 +126,10 @@ export function QwertyKeyboard({
                 type="button"
                 data-key={key}
                 disabled={disabled}
-                onClick={(e) => {
-                  e.currentTarget.blur();
-                  onKeyPress(key);
-                }}
+                onClick={(e) => handlePress(key, e.currentTarget)}
                 aria-label={ariaLabel}
                 style={getKeySwatchStyle(tilePalette, state)}
-                className={`min-h-[44px] sm:min-h-[46px] rounded-[6px] font-home-display text-[13px] font-semibold flex items-center justify-center active:scale-95 transition-transform duration-100 disabled:opacity-60 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3] ${getLetterKeyClasses(
+                className={`min-h-[44px] sm:min-h-[46px] rounded-[6px] font-home-display text-[13px] font-semibold flex items-center justify-center active:scale-95 transition-transform duration-100 ${disabledClass} cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3] ${getLetterKeyClasses(
                   theme,
                   state
                 )}`}
@@ -133,13 +146,10 @@ export function QwertyKeyboard({
             type="button"
             data-key="ENTER"
             disabled={disabled}
-            onClick={(e) => {
-              e.currentTarget.blur();
-              onKeyPress('ENTER');
-            }}
+            onClick={(e) => handlePress('ENTER', e.currentTarget)}
             aria-label="Submit guess"
-            className={`col-span-2 min-h-[44px] sm:min-h-[46px] rounded-[6px] font-home-body text-[12px] font-bold tracking-wide flex items-center justify-center active:scale-95 transition-transform duration-100 disabled:opacity-55 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3] ${
-              canSubmit ? theme.enterReadyClass : theme.enterIdleClass
+            className={`col-span-2 min-h-[44px] sm:min-h-[46px] rounded-[6px] font-home-body text-[12px] font-bold tracking-wide flex items-center justify-center active:scale-95 transition-transform duration-100 ${enterDisabledClass} cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3] ${
+              effectiveCanSubmit ? theme.enterReadyClass : theme.enterIdleClass
             }`}
           >
             ENTER
@@ -154,13 +164,10 @@ export function QwertyKeyboard({
                 type="button"
                 data-key={key}
                 disabled={disabled}
-                onClick={(e) => {
-                  e.currentTarget.blur();
-                  onKeyPress(key);
-                }}
+                onClick={(e) => handlePress(key, e.currentTarget)}
                 aria-label={ariaLabel}
                 style={getKeySwatchStyle(tilePalette, state)}
-                className={`min-h-[44px] sm:min-h-[46px] rounded-[6px] font-home-display text-[13px] font-semibold flex items-center justify-center active:scale-95 transition-transform duration-100 disabled:opacity-60 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3] ${getLetterKeyClasses(
+                className={`min-h-[44px] sm:min-h-[46px] rounded-[6px] font-home-display text-[13px] font-semibold flex items-center justify-center active:scale-95 transition-transform duration-100 ${disabledClass} cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3] ${getLetterKeyClasses(
                   theme,
                   state
                 )}`}
@@ -174,12 +181,9 @@ export function QwertyKeyboard({
             type="button"
             data-key="BACKSPACE"
             disabled={disabled}
-            onClick={(e) => {
-              e.currentTarget.blur();
-              onKeyPress('BACKSPACE');
-            }}
+            onClick={(e) => handlePress('BACKSPACE', e.currentTarget)}
             aria-label="Backspace"
-            className={`min-h-[44px] sm:min-h-[46px] rounded-[6px] flex items-center justify-center active:scale-95 transition-transform duration-100 disabled:opacity-60 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3] ${theme.keyBackspaceClass}`}
+            className={`min-h-[44px] sm:min-h-[46px] rounded-[6px] flex items-center justify-center active:scale-95 transition-transform duration-100 ${disabledClass} cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3] ${theme.keyBackspaceClass}`}
           >
             <Delete className="w-[18px] h-[18px]" aria-hidden="true" />
           </button>

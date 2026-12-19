@@ -19,6 +19,7 @@ interface PuzzleGridProps {
   lastRevealedRow: number | null;
   wonRow: number | null;
   hintedLetters: Readonly<Record<number, string>>;
+  locked?: boolean;
   theme: BoardThemeDefinition;
   tilePalette?: ResolvedTilePalette;
 }
@@ -59,17 +60,19 @@ export function PuzzleGrid({
   lastRevealedRow,
   wonRow,
   hintedLetters,
+  locked = false,
   theme,
   tilePalette,
 }: PuzzleGridProps) {
-  const activeRowIndex = guesses.length;
-  const cursorColIndex = getActiveCursorIndex(activeSlots, hintedLetters);
+  const activeRowIndex = locked ? -1 : guesses.length;
+  const cursorColIndex = locked ? -1 : getActiveCursorIndex(activeSlots, hintedLetters);
 
   return (
     <div
       role="grid"
       aria-label="5 by 6 word puzzle grid"
       data-testid="puzzle-grid"
+      data-locked={locked ? 'true' : undefined}
       data-theme={theme.id}
       className={`p-2.5 sm:p-3 rounded-[16px] ${theme.gridShellClass}`}
     >
