@@ -186,7 +186,6 @@ export function buildPreviewBootstrapState(dateKey: string): MappedBootstrapStat
     telegramId: PREVIEW_USER_ID,
     displayName: PREVIEW_USER_NAME,
     profile,
-    claimedAchievements: [],
     puzzleNumber,
     dailySession: {
       puzzleNumber,

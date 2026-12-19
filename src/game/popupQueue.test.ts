@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   PopupQueueStateInput,
-  canDequeueNextAchievement,
   resolveActiveNotificationPopup,
 } from './popupQueue';
 
@@ -12,8 +11,8 @@ function createBaseInput(overrides: Partial<PopupQueueStateInput> = {}): PopupQu
     hasActiveStreak: false,
     hasLevelUp: false,
     hasRankUp: false,
-    hasActiveAchievement: false,
-    hasQueuedAchievement: false,
+    hasInviteWelcome: false,
+    hasInviterJoined: false,
     gameStatus: 'result',
     showOutcomeModal: false,
     showHelp: false,
@@ -25,15 +24,16 @@ function createBaseInput(overrides: Partial<PopupQueueStateInput> = {}): PopupQu
   };
 }
 
-test('resolveActiveNotificationPopup enforces Streak -> Level-Up -> Rank-Up -> Achievement order', () => {
-  // All four present -> Streak first
+test('resolveActiveNotificationPopup enforces Streak -> Level-Up -> Rank-Up -> Invite order', () => {
+  // All present -> Streak first
   assert.equal(
     resolveActiveNotificationPopup(
       createBaseInput({
         hasActiveStreak: true,
         hasLevelUp: true,
         hasRankUp: true,
-        hasActiveAchievement: true,
+        hasInviteWelcome: true,
+        hasInviterJoined: true,
       })
     ),
     'streak'
@@ -46,7 +46,8 @@ test('resolveActiveNotificationPopup enforces Streak -> Level-Up -> Rank-Up -> A
         hasActiveStreak: false,
         hasLevelUp: true,
         hasRankUp: true,
-        hasActiveAchievement: true,
+        hasInviteWelcome: true,
+        hasInviterJoined: true,
       })
     ),
     'level_up'
@@ -59,23 +60,39 @@ test('resolveActiveNotificationPopup enforces Streak -> Level-Up -> Rank-Up -> A
         hasActiveStreak: false,
         hasLevelUp: false,
         hasRankUp: true,
-        hasActiveAchievement: true,
+        hasInviteWelcome: true,
+        hasInviterJoined: true,
       })
     ),
     'rank_up'
   );
 
-  // Rank-Up dismissed -> Achievement fourth
+  // Rank-Up dismissed -> Invite Welcome fourth
   assert.equal(
     resolveActiveNotificationPopup(
       createBaseInput({
         hasActiveStreak: false,
         hasLevelUp: false,
         hasRankUp: false,
-        hasActiveAchievement: true,
+        hasInviteWelcome: true,
+        hasInviterJoined: true,
       })
     ),
-    'achievement'
+    'invite_welcome'
+  );
+
+  // Invite Welcome dismissed -> Inviter Joined fifth
+  assert.equal(
+    resolveActiveNotificationPopup(
+      createBaseInput({
+        hasActiveStreak: false,
+        hasLevelUp: false,
+        hasRankUp: false,
+        hasInviteWelcome: false,
+        hasInviterJoined: true,
+      })
+    ),
+    'invite_joined'
   );
 
   // All dismissed -> null
@@ -123,36 +140,4 @@ test('resolveActiveNotificationPopup defers during active play or blocking gamep
     ),
     null
   );
-});
-
-test('canDequeueNextAchievement waits for streak, level-up, rank-up, and blocking modals', () => {
-  assert.equal(
-    canDequeueNextAchievement(createBaseInput({ hasQueuedAchievement: true })),
-    true
-  );
-
-  for (const blocker of [
-    { hasPendingStreak: true },
-    { hasActiveStreak: true },
-    { hasLevelUp: true },
-    { hasRankUp: true },
-    { hasActiveAchievement: true },
-    { gameStatus: 'playing' },
-    { showOutcomeModal: true },
-    { showHelp: true },
-    { showDailyHintConfirm: true },
-    { showPracticeHintModal: true },
-    { hasInsufficientCoins: true },
-    { saveFailedModalOpen: true },
-  ] satisfies Partial<PopupQueueStateInput>[]) {
-    assert.equal(
-      canDequeueNextAchievement(
-        createBaseInput({
-          hasQueuedAchievement: true,
-          ...blocker,
-        })
-      ),
-      false
-    );
-  }
 });

@@ -24,7 +24,6 @@ type AwardActionBody =
   | {
       type: 'claim_progression_rewards';
       initData?: string | null;
-      achievementIds?: string[];
       levels?: number[];
       milestones?: number[];
     };
@@ -76,9 +75,6 @@ Deno.serve(async (req: Request) => {
     }
 
     if (body.type === 'claim_progression_rewards') {
-      const achievementIds = Array.isArray(body.achievementIds)
-        ? body.achievementIds.filter((x): x is string => typeof x === 'string')
-        : [];
       const levels = Array.isArray(body.levels)
         ? body.levels.filter((x): x is number => Number.isInteger(x))
         : [];
@@ -87,7 +83,6 @@ Deno.serve(async (req: Request) => {
         : [];
 
       const { data, error } = await userClient.rpc('claim_progression_rewards', {
-        p_achievement_ids: achievementIds,
         p_levels: levels,
         p_milestones: milestones,
       });

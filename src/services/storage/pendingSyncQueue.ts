@@ -1,4 +1,3 @@
-import type { AchievementId } from '../../game/achievementsConfig';
 import type { AvatarId, BoardThemeId, RankId } from '../../game/lexEngine';
 import type { StorageLike } from './localStorageRepository';
 
@@ -25,7 +24,6 @@ export type PendingSyncOperation =
       id: string;
       createdAt: string;
       type: 'claim_progression_rewards';
-      achievementIds: AchievementId[];
       levels: number[];
       milestones: number[];
       ranks?: RankId[];
@@ -56,7 +54,6 @@ export type NewPendingSyncOperation =
     }
   | {
       type: 'claim_progression_rewards';
-      achievementIds: AchievementId[];
       levels: number[];
       milestones: number[];
       ranks?: RankId[];
@@ -96,11 +93,7 @@ function isValidOperation(raw: unknown): raw is PendingSyncOperation {
       // Failed coin spends must never be queued offline; only earned practice completions queue
       return op.action === 'practice_finish' && typeof op.won === 'boolean';
     case 'claim_progression_rewards':
-      return (
-        Array.isArray(op.achievementIds) &&
-        Array.isArray(op.levels) &&
-        Array.isArray(op.milestones)
-      );
+      return Array.isArray(op.levels) && Array.isArray(op.milestones);
     case 'equip_cosmetic':
       return (
         (op.itemType === 'theme' || op.itemType === 'avatar') &&
@@ -179,9 +172,6 @@ export function enqueuePendingSyncOperation(
       if (existing.type === 'claim_progression_rewards') {
         next[existingIdx] = {
           ...existing,
-          achievementIds: Array.from(
-            new Set([...existing.achievementIds, ...operation.achievementIds])
-          ),
           levels: Array.from(new Set([...existing.levels, ...operation.levels])),
           milestones: Array.from(new Set([...existing.milestones, ...operation.milestones])),
           ranks: Array.from(new Set([...(existing.ranks ?? []), ...(operation.ranks ?? [])])),

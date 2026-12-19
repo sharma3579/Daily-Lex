@@ -291,7 +291,7 @@ test('Streak milestones (7, 14, 30, and every 15 days after 30) award XP + coins
   assert.equal(secondReach7.streakMilestoneBonus, 0);
 });
 
-test('Level-up coin brackets, Rank completion bonuses, Lv 100 MAX cap, and Achievements award once', () => {
+test('Level-up coin brackets, Rank completion bonuses, and Lv 100 MAX cap award once', () => {
   assert.equal(getLevelUpCoinsForLevel(2), 30);
   assert.equal(getLevelUpCoinsForLevel(10), 30);
   assert.equal(getLevelUpCoinsForLevel(11), 40);
@@ -324,32 +324,20 @@ test('Level-up coin brackets, Rank completion bonuses, Lv 100 MAX cap, and Achie
   assert.equal(lvlUp.nextProfile.coins, 208);
   assert.deepEqual(lvlUp.nextProfile.claimedLevelRewards, [2]);
 
-  // Achievements still award strictly once per ID, and re-running Lv 2 gives 0 extra coins
+  // Re-running Lv 2 progression rewards gives 0 extra coins
   const prog1 = applyProgressionRewards(lvlUp.nextProfile, {
     previousLevel: 1,
     nextLevel: 2,
-    achievements: [
-      { id: 'first_win', name: 'First Win', rewardCoins: 25 },
-      { id: 'no_hint_hero', name: 'No Hint Hero', rewardCoins: 25 },
-    ],
-    claimedAchievementIds: [],
   });
   assert.equal(prog1.levelUpCoinsAwarded, 0);
-  assert.equal(prog1.achievementCoinsAwarded, 50);
-  assert.deepEqual(prog1.newlyClaimedAchievementIds, ['first_win', 'no_hint_hero']);
-  assert.equal(prog1.nextProfile.coins, 258);
+  assert.equal(prog1.nextProfile.coins, 208);
 
   const prog2 = applyProgressionRewards(prog1.nextProfile, {
     previousLevel: 1,
     nextLevel: 2,
-    achievements: [
-      { id: 'first_win', name: 'First Win', rewardCoins: 25 },
-      { id: 'no_hint_hero', name: 'No Hint Hero', rewardCoins: 25 },
-    ],
-    claimedAchievementIds: [],
   });
-  assert.equal(prog2.achievementCoinsAwarded, 0);
-  assert.equal(prog2.nextProfile.coins, 258);
+  assert.equal(prog2.levelUpCoinsAwarded, 0);
+  assert.equal(prog2.nextProfile.coins, 208);
 
   // Reaching Level 6 completes Newbie (+75 XP, +50 Coins) and notifies Learner rank-up
   const preRankProfile = {

@@ -38,7 +38,6 @@ test('pendingSyncQueue persists FIFO earn/equip operations per player across rel
   enqueuePendingSyncOperation(
     {
       type: 'claim_progression_rewards',
-      achievementIds: ['first_win'],
       levels: [2],
       milestones: [7],
     },
@@ -112,7 +111,6 @@ test('pendingSyncQueue deduplicates equip_cosmetic, daily claims per date, and m
   enqueuePendingSyncOperation(
     {
       type: 'claim_progression_rewards',
-      achievementIds: ['first_win'],
       levels: [2],
       milestones: [],
     },
@@ -122,7 +120,6 @@ test('pendingSyncQueue deduplicates equip_cosmetic, daily claims per date, and m
   enqueuePendingSyncOperation(
     {
       type: 'claim_progression_rewards',
-      achievementIds: ['first_win', 'no_hint_hero'],
       levels: [2, 3],
       milestones: [7],
     },
@@ -141,7 +138,6 @@ test('pendingSyncQueue deduplicates equip_cosmetic, daily claims per date, and m
   const progOps = queue.filter((q) => q.type === 'claim_progression_rewards');
   assert.equal(progOps.length, 1);
   if (progOps[0]?.type === 'claim_progression_rewards') {
-    assert.deepEqual(progOps[0].achievementIds, ['first_win', 'no_hint_hero']);
     assert.deepEqual(progOps[0].levels, [2, 3]);
     assert.deepEqual(progOps[0].milestones, [7]);
   }

@@ -18,7 +18,6 @@ export type CoinTransactionReason =
   | 'level_up'
   | 'rank_completion'
   | 'streak_milestone'
-  | 'achievement'
   | 'coin_pack_purchase'
   | 'hint_daily'
   | 'hint_practice'
@@ -32,7 +31,7 @@ export type CoinTransactionReason =
 
 export interface CoinTransactionRecord {
   id: string;
-  reason: CoinTransactionReason;
+  reason: CoinTransactionReason | (string & {});
   amount: number;
   balanceBefore: number;
   balanceAfter: number;
@@ -172,7 +171,6 @@ export function resetCoinBalanceTransaction<T extends WalletProfileFields>(
  * - Configurable streak milestones (7, 14, 30, 45, 60... — once per milestone, coins + XP)
  * - Bracketed level-up rewards (once per newly reached level 2..100)
  * - Cascading rank completion bonuses (once per rank completion trigger level, bonus XP + bonus coins)
- * - Achievement rewards (once per achievement ID)
  */
 export function applyProgressionRewards<T extends WalletProfileFields>(
   profile: T,
@@ -181,8 +179,6 @@ export function applyProgressionRewards<T extends WalletProfileFields>(
     previousLevel: number;
     nextLevel: number;
     addMilestoneXpToProfile?: boolean;
-    achievements?: readonly { id: string; name?: string; rewardCoins: number }[];
-    claimedAchievementIds?: readonly string[];
     timestampIso?: string;
   }
 ): {
@@ -195,8 +191,6 @@ export function applyProgressionRewards<T extends WalletProfileFields>(
   newlyCompletedRanks: RankCompletionAward[];
   rankCoinsAwarded: number;
   rankXpAwarded: number;
-  achievementCoinsAwarded: number;
-  newlyClaimedAchievementIds: string[];
 } {
   const timestamp = params.timestampIso ?? new Date().toISOString();
   let working: T = {
@@ -224,8 +218,6 @@ export function applyProgressionRewards<T extends WalletProfileFields>(
   const newlyCompletedRanks: RankCompletionAward[] = [];
   let rankCoinsAwarded = 0;
   let rankXpAwarded = 0;
-  let achievementCoinsAwarded = 0;
-  const newlyClaimedAchievementIds: string[] = [];
 
   if (typeof params.streakForMilestone === 'number') {
     const claimed = working.claimedStreakMilestones ?? [];
@@ -356,31 +348,6 @@ export function applyProgressionRewards<T extends WalletProfileFields>(
     };
   }
 
-  if (params.achievements && params.achievements.length > 0) {
-    const alreadyClaimed = new Set(params.claimedAchievementIds ?? []);
-    for (const ach of params.achievements) {
-      if (alreadyClaimed.has(ach.id)) continue;
-      const reward = Math.max(0, Math.floor(ach.rewardCoins));
-      if (reward <= 0) {
-        newlyClaimedAchievementIds.push(ach.id);
-        continue;
-      }
-      const txRes = applyCoinTransaction(working, {
-        reason: 'achievement',
-        amount: reward,
-        idempotencyKey: `achievement:${ach.id}`,
-        note: ach.name ? `Achievement: ${ach.name}` : `Achievement: ${ach.id}`,
-        createdAt: timestamp,
-      });
-      if (txRes.applied) {
-        working = txRes.nextProfile;
-        achievementCoinsAwarded += reward;
-        newlyClaimedAchievementIds.push(ach.id);
-        alreadyClaimed.add(ach.id);
-      }
-    }
-  }
-
   return {
     nextProfile: working,
     streakMilestoneBonus,
@@ -391,7 +358,5 @@ export function applyProgressionRewards<T extends WalletProfileFields>(
     newlyCompletedRanks,
     rankCoinsAwarded,
     rankXpAwarded,
-    achievementCoinsAwarded,
-    newlyClaimedAchievementIds,
   };
 }

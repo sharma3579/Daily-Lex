@@ -3,8 +3,7 @@ export type ActiveQueuedPopupType =
   | 'level_up'
   | 'rank_up'
   | 'invite_welcome'
-  | 'invite_joined'
-  | 'achievement';
+  | 'invite_joined';
 
 export interface PopupQueueStateInput {
   hasPendingStreak: boolean;
@@ -13,8 +12,6 @@ export interface PopupQueueStateInput {
   hasRankUp: boolean;
   hasInviteWelcome?: boolean;
   hasInviterJoined?: boolean;
-  hasActiveAchievement: boolean;
-  hasQueuedAchievement: boolean;
   gameStatus: string;
   showOutcomeModal: boolean;
   showHelp: boolean;
@@ -32,7 +29,6 @@ export interface PopupQueueStateInput {
  * 3. Rank-Up
  * 4. Invite Welcome Bonus (25 coins for friend)
  * 5. Inviter Joined Reward (30 coins / combined)
- * 6. Achievement Unlocked
  *
  * Defers while the player is actively typing on the puzzle board or interacting with
  * gameplay/blocking dialogs (Outcome, Help, Hint Confirm, Ad, Not Enough Coins).
@@ -66,39 +62,5 @@ export function resolveActiveNotificationPopup(
   if (input.hasInviterJoined) {
     return 'invite_joined';
   }
-  if (input.hasActiveAchievement) {
-    return 'achievement';
-  }
   return null;
-}
-
-/**
- * Returns true only when it is safe to promote the next queued achievement into view.
- * Prevents achievements from popping while Streak, Level-Up, Rank-Up, Invite, or higher-priority
- * modals are still pending or open.
- */
-export function canDequeueNextAchievement(input: PopupQueueStateInput): boolean {
-  if (!input.hasQueuedAchievement || input.hasActiveAchievement) {
-    return false;
-  }
-
-  if (
-    input.hasPendingStreak ||
-    input.hasActiveStreak ||
-    input.hasLevelUp ||
-    input.hasRankUp ||
-    input.hasInviteWelcome ||
-    input.hasInviterJoined ||
-    input.gameStatus === 'playing' ||
-    input.showOutcomeModal ||
-    input.showHelp ||
-    input.showDailyHintConfirm ||
-    input.showPracticeHintModal ||
-    input.hasInsufficientCoins ||
-    input.saveFailedModalOpen
-  ) {
-    return false;
-  }
-
-  return true;
 }

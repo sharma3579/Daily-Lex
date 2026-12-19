@@ -50,7 +50,6 @@ test('mapBootstrapPayload builds clean new-player defaults with 150 coins, level
         ...createBasePayload().player,
         claimed_streak_milestones: [7],
         claimed_level_rewards: [2],
-        claimed_achievements: ['first_win'],
       },
       coinTransactions: [
         {
@@ -79,7 +78,6 @@ test('mapBootstrapPayload builds clean new-player defaults with 150 coins, level
   assert.deepEqual(mapped.profile.ownedAvatars, ['headset', 'cyber']);
   assert.deepEqual(mapped.profile.claimedStreakMilestones, [7]);
   assert.deepEqual(mapped.profile.claimedLevelRewards, [2]);
-  assert.deepEqual(mapped.claimedAchievements, ['first_win']);
   assert.equal(mapped.profile.coinHistory.length, 1);
   assert.equal(mapped.profile.coinHistory[0].reason, 'daily_reward');
   assert.equal(mapped.dailySession.won, null);

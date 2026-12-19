@@ -2,7 +2,7 @@
 -- DailyLex Unified Coin Wallet & Atomic Economy Schema (Supabase Postgres)
 -- =============================================================================
 -- Single source of truth for player balance, progression milestones,
--- achievement claims, and immutable coin_transactions audit ledger.
+-- and immutable coin_transactions audit ledger.
 -- Safe to run repeatedly on an existing DailyLex project.
 -- =============================================================================
 
@@ -53,7 +53,6 @@ CREATE TABLE IF NOT EXISTS public.players (
   claimed_streak_milestones integer[] NOT NULL DEFAULT '{}',
   claimed_level_rewards integer[] NOT NULL DEFAULT '{}',
   claimed_rank_rewards text[] NOT NULL DEFAULT '{}',
-  claimed_achievements text[] NOT NULL DEFAULT '{}',
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 
@@ -63,7 +62,6 @@ ALTER TABLE public.players ADD COLUMN IF NOT EXISTS last_streak_notification_dat
 ALTER TABLE public.players ADD COLUMN IF NOT EXISTS claimed_streak_milestones integer[] NOT NULL DEFAULT '{}';
 ALTER TABLE public.players ADD COLUMN IF NOT EXISTS claimed_level_rewards integer[] NOT NULL DEFAULT '{}';
 ALTER TABLE public.players ADD COLUMN IF NOT EXISTS claimed_rank_rewards text[] NOT NULL DEFAULT '{}';
-ALTER TABLE public.players ADD COLUMN IF NOT EXISTS claimed_achievements text[] NOT NULL DEFAULT '{}';
 ALTER TABLE public.players ADD COLUMN IF NOT EXISTS auth_user_id uuid;
 
 DO $$
@@ -516,10 +514,11 @@ REVOKE ALL ON FUNCTION public.lex_resolve_progression(bigint, integer, integer) 
 REVOKE ALL ON FUNCTION public.lex_resolve_progression(bigint, integer, integer) FROM authenticated;
 
 -- -----------------------------------------------------------------------------
--- 5. Progression Rewards RPC (Achievements, Level Ups, Milestones, Ranks)
+-- 5. Progression Rewards RPC (Level Ups, Milestones, Ranks)
 -- -----------------------------------------------------------------------------
+DROP FUNCTION IF EXISTS public.claim_progression_rewards(text[], integer[], integer[]);
+
 CREATE OR REPLACE FUNCTION public.claim_progression_rewards(
-  p_achievement_ids text[] DEFAULT '{}',
   p_levels integer[] DEFAULT '{}',
   p_milestones integer[] DEFAULT '{}'
 )
@@ -531,9 +530,7 @@ AS $$
 DECLARE
   v_tid bigint := public.auth_telegram_id();
   v_player public.players%ROWTYPE;
-  v_ach text;
   v_milestone integer;
-  v_reward integer;
   v_ms record;
   v_prog record;
   v_tx record;
@@ -551,45 +548,7 @@ BEGIN
 
   v_prev_level := v_player.level;
 
-  -- 1. One-time Achievement Coins (paused while Achievements are Coming Soon)
-  IF false AND p_achievement_ids IS NOT NULL THEN
-    FOREACH v_ach IN ARRAY p_achievement_ids LOOP
-      IF v_ach = ANY(v_player.claimed_achievements) THEN
-        CONTINUE;
-      END IF;
-      v_reward := CASE v_ach
-        WHEN 'first_win' THEN 25
-        WHEN 'quick_thinker' THEN 50
-        WHEN 'no_hint_hero' THEN 25
-        WHEN 'streak_3' THEN 30
-        WHEN 'streak_7' THEN 75
-        WHEN 'streak_30' THEN 300
-        ELSE NULL
-      END;
-      IF v_reward IS NULL THEN
-        CONTINUE;
-      END IF;
-
-      SELECT * INTO v_tx FROM public.apply_coin_transaction(
-        v_tid,
-        'achievement',
-        v_reward,
-        'achievement:' || v_ach,
-        'Achievement unlocked: ' || v_ach
-      );
-
-      UPDATE public.players
-         SET claimed_achievements = array_append(claimed_achievements, v_ach)
-       WHERE telegram_id = v_tid
-         AND NOT (v_ach = ANY(claimed_achievements));
-
-      IF v_tx.applied THEN
-        v_total_coins := v_total_coins + v_reward;
-      END IF;
-    END LOOP;
-  END IF;
-
-  -- 2. Streak Milestones (7, 14, 30, then every 15 days after 30)
+  -- 1. Streak Milestones (7, 14, 30, then every 15 days after 30)
   IF p_milestones IS NOT NULL THEN
     FOREACH v_milestone IN ARRAY p_milestones LOOP
       IF v_milestone > v_player.best_streak OR v_milestone = ANY(v_player.claimed_streak_milestones) THEN
@@ -618,7 +577,7 @@ BEGIN
     END LOOP;
   END IF;
 
-  -- 3. Resolve cascading level-up brackets & rank completions up to player's level/XP
+  -- 2. Resolve cascading level-up brackets & rank completions up to player's level/XP
   SELECT * INTO v_player FROM public.players WHERE telegram_id = v_tid;
   SELECT * INTO v_prog FROM public.lex_resolve_progression(
     v_tid,
@@ -1197,14 +1156,14 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.claim_progression_rewards(text[], integer[], integer[]) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.claim_progression_rewards(integer[], integer[]) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.claim_daily_reward(date, boolean, text) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.purchase_store_item(text, text, text) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.credit_coin_pack(text, text) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.record_practice_action(text, boolean, text, integer) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.dev_wallet_action(text, integer, text) FROM PUBLIC, anon, authenticated;
 
-GRANT EXECUTE ON FUNCTION public.claim_progression_rewards(text[], integer[], integer[]) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.claim_progression_rewards(integer[], integer[]) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.claim_daily_reward(date, boolean, text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.purchase_store_item(text, text, text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.credit_coin_pack(text, text) TO authenticated;

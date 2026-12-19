@@ -255,15 +255,57 @@ export function resolveRoundState(
   };
 }
 
+let expandedValidGuessSet: ReadonlySet<string> | null = null;
+let validGuessPreloadPromise: Promise<ReadonlySet<string>> | null = null;
+
+export function isExpandedValidGuessesLoaded(): boolean {
+  return expandedValidGuessSet !== null;
+}
+
+export async function ensureValidGuessesLoaded(): Promise<ReadonlySet<string>> {
+  if (expandedValidGuessSet) {
+    return expandedValidGuessSet;
+  }
+  if (!validGuessPreloadPromise) {
+    validGuessPreloadPromise = import('./validGuesses')
+      .then((mod) => {
+        expandedValidGuessSet = mod.VALID_GUESS_WORDS;
+        return mod.VALID_GUESS_WORDS;
+      })
+      .catch((err) => {
+        validGuessPreloadPromise = null;
+        throw err;
+      });
+  }
+  return validGuessPreloadPromise;
+}
+
+export function preloadValidGuesses(): void {
+  if (expandedValidGuessSet || validGuessPreloadPromise) return;
+  void ensureValidGuessesLoaded().catch(() => {
+    // Non-fatal: guess submission retries ensureValidGuessesLoaded and falls back to VALID_WORD_SET
+  });
+}
+
 /**
  * Checks if a submitted 5-letter word is in the accepted dictionary or matches the target.
  */
-export function isValidGuessWord(word: string, targetWord?: string): boolean {
+export function isValidGuessWord(
+  word: string,
+  targetWord?: string,
+  extraSet?: ReadonlySet<string>
+): boolean {
   const upper = word.trim().toUpperCase();
   if (upper.length !== WORD_LENGTH || !/^[A-Z]{5}$/.test(upper)) {
     return false;
   }
   if (targetWord && upper === targetWord.toUpperCase()) {
+    return true;
+  }
+  if (extraSet?.has(upper)) {
+    return true;
+  }
+  if (expandedValidGuessSet?.has(upper)) {
     return true;
   }
   return VALID_WORD_SET.has(upper);

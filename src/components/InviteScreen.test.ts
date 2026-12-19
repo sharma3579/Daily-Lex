@@ -32,8 +32,8 @@ test('TitleScreen removes Past Scores & Achievements tiles and shows equal Daily
   assert.match(titleSource, /border-\[#FFB95F\]\/50/);
   assert.match(titleSource, /<Users\b/);
 
-  // Achievements Coming Soon remains on Profile screen only
-  assert.match(profileSource, /data-testid="profile-achievements-coming-soon"/);
+  // Achievements Coming Soon has been removed from Profile screen as well
+  assert.doesNotMatch(profileSource, /data-testid="profile-achievements-coming-soon"/);
 });
 
 test('buildTelegramInviteLink generates https://t.me/DailyLex_bot/dailylex?startapp=INVITE_CODE without Telegram IDs', () => {
@@ -92,8 +92,6 @@ test('popupQueue schedules invite_welcome and invite_joined cleanly in priority 
     hasRankUp: false,
     hasInviteWelcome: false,
     hasInviterJoined: false,
-    hasActiveAchievement: false,
-    hasQueuedAchievement: false,
     gameStatus: 'result',
     showOutcomeModal: false,
     showHelp: false,

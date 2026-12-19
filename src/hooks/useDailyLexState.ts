@@ -22,18 +22,6 @@ import {
   getLevelInfo,
 } from '../game/lexEngine';
 import {
-  ACHIEVEMENTS_ENABLED,
-  AchievementDefinition,
-  AchievementId,
-  DailyAchievementContext,
-  PersistedAchievementsRecord,
-  applyAchievementUnlocksToRecord,
-  createEmptyAchievementsRecord,
-  evaluateNewAchievementUnlocks,
-  loadAchievementsRecord,
-  saveAchievementsRecord,
-} from '../game/achievementsConfig';
-import {
   StorePurchaseError,
   StreakNotificationEvent,
   applyRoundOutcome,
@@ -225,12 +213,6 @@ export function useDailyLexState() {
   } | null>(null);
   const [rawProfile, setRawProfile] = useState<UserStatsRecord>(() => createInitialStatsRecord());
   const [dailySession, setDailySession] = useState<DailyRemoteSessionState | null>(null);
-  const [achievementsRecord, setAchievementsRecord] = useState<PersistedAchievementsRecord>(() =>
-    createEmptyAchievementsRecord()
-  );
-  const [backgroundUnlockedAchievements, setBackgroundUnlockedAchievements] = useState<
-    AchievementDefinition[]
-  >([]);
   const [levelUpNotification, setLevelUpNotification] = useState<LevelUpNotification | null>(null);
   const [rankUpNotification, setRankUpNotification] = useState<RankUpNotification | null>(null);
   const [inviteCode, setInviteCode] = useState<string>('');
@@ -385,27 +367,15 @@ export function useDailyLexState() {
     });
   }, []);
 
-  const consumeBackgroundUnlockedAchievements = useCallback((): AchievementDefinition[] => {
-    let consumed: AchievementDefinition[] = [];
-    setBackgroundUnlockedAchievements((prev) => {
-      consumed = prev;
-      return prev.length > 0 ? [] : prev;
-    });
-    return consumed;
-  }, []);
-
-  const syncProgressionAndAchievements = useCallback(
+  const syncProgressionRewards = useCallback(
     async (
-      playerKey: string | null | undefined,
       baseProfile: UserStatsRecord,
-      ctx: DailyAchievementContext,
       options?: {
-        serverClaimedAchievementIds?: readonly AchievementId[];
+        checkStreakMilestone?: boolean;
         previousLevel?: number;
       }
     ): Promise<{
       nextProfile: UserStatsRecord;
-      unlockedAchievements: AchievementDefinition[];
       newlyReachedLevel: number | null;
       levelUpCoinsAwarded: number;
       newlyCompletedRanks: RankCompletionAward[];
@@ -413,51 +383,13 @@ export function useDailyLexState() {
       if (previewModeRef.current) {
         return {
           nextProfile: baseProfile,
-          unlockedAchievements: [],
           newlyReachedLevel: null,
           levelUpCoinsAwarded: 0,
           newlyCompletedRanks: [],
         };
       }
-      const normalizedKey = playerKey?.trim() || null;
-      const stored = ACHIEVEMENTS_ENABLED
-        ? loadAchievementsRecord(normalizedKey)
-        : createEmptyAchievementsRecord();
-      const mergedKnownUnlockedIds = ACHIEVEMENTS_ENABLED
-        ? Array.from(
-            new Set<AchievementId>([
-              ...stored.unlockedIds,
-              ...(options?.serverClaimedAchievementIds ?? []),
-            ])
-          )
-        : [];
 
-      // Determine newly earned achievements not yet claimed (paused when ACHIEVEMENTS_ENABLED is false)
-      const newlyUnlocked = ACHIEVEMENTS_ENABLED
-        ? evaluateNewAchievementUnlocks(ctx, mergedKnownUnlockedIds)
-        : [];
-      const syncedRecord =
-        newlyUnlocked.length > 0
-          ? applyAchievementUnlocksToRecord(
-              { ...stored, unlockedIds: mergedKnownUnlockedIds, bonusCoins: 0, bonusXp: 0 },
-              newlyUnlocked
-            )
-          : {
-              nextRecord: { ...stored, unlockedIds: mergedKnownUnlockedIds, bonusCoins: 0, bonusXp: 0 },
-              appliedUnlocks: [] as AchievementDefinition[],
-              coinsDelta: 0,
-              xpDelta: 0,
-            };
-
-      if (
-        ACHIEVEMENTS_ENABLED &&
-        (newlyUnlocked.length > 0 || (options?.serverClaimedAchievementIds?.length ?? 0) > 0)
-      ) {
-        saveAchievementsRecord(syncedRecord.nextRecord, normalizedKey);
-      }
-      setAchievementsRecord(syncedRecord.nextRecord);
-
-      // Compute any level-up, rank, milestone, or achievement credits missing from the ledger
+      // Compute any level-up, rank, or streak milestone credits missing from the ledger
       const prevLevel = Math.min(MAX_PLAYER_LEVEL, Math.max(1, options?.previousLevel ?? baseProfile.level));
       const currentXpLevel = Math.min(
         MAX_PLAYER_LEVEL,
@@ -477,25 +409,20 @@ export function useDailyLexState() {
           !(baseProfile.claimedRankRewards ?? []).includes(r.id)
       );
 
-      const milestoneCheck =
-        ctx.checkStreakMilestone || ctx.dailyRound
-          ? getUnclaimedStreakMilestone(
-              baseProfile.streak,
-              baseProfile.claimedStreakMilestones ?? []
-            )
-          : { milestoneDay: null, bonusXp: 0, bonusCoins: 0 };
-
-      const achievementIdsToCredit = syncedRecord.appliedUnlocks.map((a) => a.id);
+      const milestoneCheck = options?.checkStreakMilestone
+        ? getUnclaimedStreakMilestone(
+            baseProfile.streak,
+            baseProfile.claimedStreakMilestones ?? []
+          )
+        : { milestoneDay: null, bonusXp: 0, bonusCoins: 0 };
 
       if (
-        achievementIdsToCredit.length === 0 &&
         unrewardedLevels.length === 0 &&
         unrewardedRanks.length === 0 &&
         milestoneCheck.milestoneDay === null
       ) {
         return {
           nextProfile: baseProfile,
-          unlockedAchievements: [],
           newlyReachedLevel: null,
           levelUpCoinsAwarded: 0,
           newlyCompletedRanks: [],
@@ -509,8 +436,6 @@ export function useDailyLexState() {
         previousLevel: prevLevel,
         nextLevel: currentXpLevel,
         addMilestoneXpToProfile: true,
-        achievements: syncedRecord.appliedUnlocks,
-        claimedAchievementIds: options?.serverClaimedAchievementIds ?? [],
       });
 
       let workingProfile = progression.nextProfile;
@@ -522,7 +447,6 @@ export function useDailyLexState() {
       if (isDeviceOffline()) {
         enqueueAndNotifySaveFailure({
           type: 'claim_progression_rewards',
-          achievementIds: achievementIdsToCredit,
           levels: progression.newlyClaimedLevels,
           milestones: milestonesPayload,
           ranks: progression.newlyCompletedRanks.map((r) => r.completedRankId),
@@ -530,7 +454,6 @@ export function useDailyLexState() {
       } else {
         try {
           const remoteRes = await claimProgressionRewardsRemote({
-            achievementIds: achievementIdsToCredit,
             levels: progression.newlyClaimedLevels,
             milestones: milestonesPayload,
           });
@@ -541,7 +464,6 @@ export function useDailyLexState() {
           if (!isBusinessValidationError(err)) {
             enqueueAndNotifySaveFailure({
               type: 'claim_progression_rewards',
-              achievementIds: achievementIdsToCredit,
               levels: progression.newlyClaimedLevels,
               milestones: milestonesPayload,
               ranks: progression.newlyCompletedRanks.map((r) => r.completedRankId),
@@ -557,7 +479,6 @@ export function useDailyLexState() {
 
       return {
         nextProfile: workingProfile,
-        unlockedAchievements: syncedRecord.appliedUnlocks,
         newlyReachedLevel,
         levelUpCoinsAwarded: progression.levelUpCoinsAwarded,
         newlyCompletedRanks: progression.newlyCompletedRanks,
@@ -582,7 +503,6 @@ export function useDailyLexState() {
       }
       case 'claim_progression_rewards': {
         await claimProgressionRewardsRemote({
-          achievementIds: op.achievementIds,
           levels: op.levels,
           milestones: op.milestones,
         });
@@ -684,7 +604,6 @@ export function useDailyLexState() {
       resolvedId: string,
       serverProfile: UserStatsRecord,
       serverSession: DailyRemoteSessionState,
-      serverClaimedAchievements: readonly AchievementId[] = [],
       serverStreakEvent: StreakNotificationEvent = { type: 'none' }
     ) => {
       const queued = loadPendingSyncQueue(resolvedId);
@@ -725,29 +644,16 @@ export function useDailyLexState() {
       persistProfileLocally(activeProfile);
       setDailySession(serverSession);
 
-      const progRes = await syncProgressionAndAchievements(
-        resolvedId,
-        activeProfile,
-        {
-          mode: 'daily',
-          checkStreakMilestone: activeProfile.streak > 0,
-          profile: activeProfile,
-        },
-        {
-          serverClaimedAchievementIds: serverClaimedAchievements,
-          previousLevel: 1,
-        }
-      );
-
-      if (progRes.unlockedAchievements.length > 0) {
-        setBackgroundUnlockedAchievements((prev) => [...prev, ...progRes.unlockedAchievements]);
-      }
+      await syncProgressionRewards(activeProfile, {
+        checkStreakMilestone: activeProfile.streak > 0,
+        previousLevel: 1,
+      });
 
       if (queued.length > 0 && !isDeviceOffline()) {
         void flushPendingSyncQueue({ interactive: false });
       }
     },
-    [flushPendingSyncQueue, persistProfileLocally, syncProgressionAndAchievements]
+    [flushPendingSyncQueue, persistProfileLocally, syncProgressionRewards]
   );
 
   const authenticateAndLoad = useCallback(
@@ -776,8 +682,6 @@ export function useDailyLexState() {
         rawProfileRef.current = previewBootstrap.profile;
         setRawProfile(previewBootstrap.profile);
         setDailySession(previewBootstrap.dailySession);
-        setAchievementsRecord(createEmptyAchievementsRecord());
-        setBackgroundUnlockedAchievements([]);
         setLevelUpNotification(null);
         setRankUpNotification(null);
         setInviteCode(previewBootstrap.inviteSummary.inviteCode);
@@ -830,7 +734,6 @@ export function useDailyLexState() {
           resolvedId,
           bootstrap.profile,
           bootstrap.dailySession,
-          bootstrap.claimedAchievements,
           bootstrap.streakEvent
         );
         setAuthStatus('authenticated');
@@ -844,8 +747,6 @@ export function useDailyLexState() {
         setPlayerIdentity(null);
         setRawProfile(createInitialStatsRecord());
         setDailySession(null);
-        setAchievementsRecord(createEmptyAchievementsRecord());
-        setBackgroundUnlockedAchievements([]);
         setLevelUpNotification(null);
         setRankUpNotification(null);
         setInviteCode('');
@@ -934,7 +835,6 @@ export function useDailyLexState() {
           bootstrap.telegramId,
           bootstrap.profile,
           bootstrap.dailySession,
-          bootstrap.claimedAchievements,
           bootstrap.streakEvent
         );
         return {
@@ -1028,21 +928,10 @@ export function useDailyLexState() {
           persistProfileLocally(syncedProfile);
 
           // Immediately claim any 7 / 14 / 30+ day streak milestone unlocked by this Daily Reward
-          const prog = await syncProgressionAndAchievements(
-            playerIdRef.current,
-            syncedProfile,
-            {
-              mode: 'daily',
-              checkStreakMilestone: true,
-              profile: syncedProfile,
-            },
-            {
-              serverClaimedAchievementIds: Array.isArray(res.player?.claimed_achievements)
-                ? (res.player.claimed_achievements as AchievementId[])
-                : undefined,
-              previousLevel,
-            }
-          );
+          const prog = await syncProgressionRewards(syncedProfile, {
+            checkStreakMilestone: true,
+            previousLevel,
+          });
           syncedProfile = prog.nextProfile;
           if (prog.newlyReachedLevel && prog.levelUpCoinsAwarded > 0) {
             queueLevelUpPopupIfNeeded(syncedProfile, prog.newlyReachedLevel, prog.levelUpCoinsAwarded);
@@ -1077,7 +966,7 @@ export function useDailyLexState() {
       persistProfileLocally,
       queueLevelUpPopupIfNeeded,
       queueRankUpPopupIfNeeded,
-      syncProgressionAndAchievements,
+      syncProgressionRewards,
     ]
   );
 
@@ -1192,7 +1081,6 @@ export function useDailyLexState() {
       | {
           success: true;
           data: SubmitDailyGuessResponse;
-          unlockedAchievements: AchievementDefinition[];
         }
       | { success: false; error: string }
     > => {
@@ -1241,29 +1129,12 @@ export function useDailyLexState() {
           persistProfileLocally(nextEvalProfile);
         }
 
-        let unlockedAchievements: AchievementDefinition[] = [];
         if (res.finished) {
-          const prog = await syncProgressionAndAchievements(
-            playerIdRef.current,
-            nextEvalProfile,
-            {
-              mode: 'daily',
-              dailyRound: {
-                won: res.solved,
-                guessesUsed: res.guesses.length,
-                hintsUsed: resolvedHintsUsed,
-              },
-              profile: nextEvalProfile,
-            },
-            {
-              serverClaimedAchievementIds: Array.isArray(res.player?.claimed_achievements)
-                ? (res.player.claimed_achievements as AchievementId[])
-                : undefined,
-              previousLevel,
-            }
-          );
+          const prog = await syncProgressionRewards(nextEvalProfile, {
+            checkStreakMilestone: true,
+            previousLevel,
+          });
           nextEvalProfile = prog.nextProfile;
-          unlockedAchievements = prog.unlockedAchievements;
 
           const serverLevelAward = res.levelUpCoinsAwarded ?? 0;
           const serverReachedLevel = res.newlyReachedLevel ?? null;
@@ -1301,30 +1172,18 @@ export function useDailyLexState() {
         if (res.finished) {
           void fetchPlayerBootstrap(dateKey)
             .then(async (bootstrap) => {
-              const prog = await syncProgressionAndAchievements(
-                bootstrap.telegramId || playerIdRef.current,
-                bootstrap.profile,
-                {
-                  mode: 'daily',
-                  profile: bootstrap.profile,
-                },
-                {
-                  serverClaimedAchievementIds: bootstrap.claimedAchievements,
-                  previousLevel: previousLevel,
-                }
-              );
+              const prog = await syncProgressionRewards(bootstrap.profile, {
+                previousLevel,
+              });
               persistProfileLocally(prog.nextProfile);
               setDailySession(bootstrap.dailySession);
-              if (prog.unlockedAchievements.length > 0) {
-                setBackgroundUnlockedAchievements((prev) => [...prev, ...prog.unlockedAchievements]);
-              }
             })
             .catch(() => {
               // Immediate state is already applied
             });
         }
 
-        return { success: true as const, data: res, unlockedAchievements };
+        return { success: true as const, data: res };
       };
 
       setIsSaving(true);
@@ -1335,12 +1194,6 @@ export function useDailyLexState() {
           pendingInteractiveRetryRef.current = async () => {
             try {
               const retryRes = await attemptRemoteSubmit();
-              if (retryRes.success && retryRes.unlockedAchievements.length > 0) {
-                setBackgroundUnlockedAchievements((prev) => [
-                  ...prev,
-                  ...retryRes.unlockedAchievements,
-                ]);
-              }
               return retryRes.success;
             } catch {
               return false;
@@ -1363,12 +1216,6 @@ export function useDailyLexState() {
           pendingInteractiveRetryRef.current = async () => {
             try {
               const retryRes = await attemptRemoteSubmit();
-              if (retryRes.success && retryRes.unlockedAchievements.length > 0) {
-                setBackgroundUnlockedAchievements((prev) => [
-                  ...prev,
-                  ...retryRes.unlockedAchievements,
-                ]);
-              }
               return retryRes.success;
             } catch {
               return false;
@@ -1388,7 +1235,7 @@ export function useDailyLexState() {
       persistProfileLocally,
       queueLevelUpPopupIfNeeded,
       queueRankUpPopupIfNeeded,
-      syncProgressionAndAchievements,
+      syncProgressionRewards,
     ]
   );
 
@@ -1887,9 +1734,6 @@ export function useDailyLexState() {
     playerIdentity,
     profile,
     dailySession,
-    unlockedAchievements: ACHIEVEMENTS_ENABLED ? achievementsRecord.unlockedIds : [],
-    backgroundUnlockedAchievements,
-    consumeBackgroundUnlockedAchievements,
     levelUpNotification,
     dismissLevelUpNotification,
     rankUpNotification,

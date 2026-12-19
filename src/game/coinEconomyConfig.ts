@@ -199,14 +199,6 @@ export const COIN_ECONOMY_CONFIG = {
     post30IntervalDays: 15,
     post30Reward: { xp: 60, coins: 250 },
   },
-  achievements: {
-    first_win: 25,
-    quick_thinker: 50,
-    no_hint_hero: 25,
-    streak_3: 30,
-    streak_7: 75,
-    streak_30: 300,
-  },
   store: {
     streakFreezePrice: 250,
     themePrices: {

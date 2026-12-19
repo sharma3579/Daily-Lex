@@ -11,6 +11,7 @@ import {
   buildMergedGuess,
   calculateOutcomeRewards,
   createEmptySlots,
+  ensureValidGuessesLoaded,
   formatCountdown,
   getDailyPuzzleInfo,
   getKeyboardStatesFromEvaluations,
@@ -18,8 +19,10 @@ import {
   getRandomPracticeWord,
   getSecondsUntilLocalMidnight,
   insertLetterIntoSlots,
+  isExpandedValidGuessesLoaded,
   isValidGuessWord,
   pickHintPosition,
+  preloadValidGuesses,
   removeLetterFromSlots,
   resolveRoundState,
 } from './game/lexEngine';
@@ -71,20 +74,11 @@ import { InviteScreen } from './components/InviteScreen';
 import { InviteWelcomeModal, InviterRewardModal } from './components/InviteRewardModals';
 import { DailyHintConfirmModal } from './components/DailyHintConfirmModal';
 import { canOpenDailyHintConfirm } from './game/dailyHintConfig';
-import { AchievementUnlockedModal } from './components/AchievementUnlockedModal';
 import { NotEnoughCoinsModal } from './components/NotEnoughCoinsModal';
 import { SaveFailedModal } from './components/SaveFailedModal';
 import { FreshStartTodayModal, StreakFreezeUsedModal } from './components/StreakModals';
 import { StreakNotificationEvent } from './game/statsManager';
-import {
-  ACHIEVEMENTS_ENABLED,
-  ACHIEVEMENT_TIMING_CONFIG,
-  AchievementDefinition,
-} from './game/achievementsConfig';
-import {
-  canDequeueNextAchievement,
-  resolveActiveNotificationPopup,
-} from './game/popupQueue';
+import { resolveActiveNotificationPopup } from './game/popupQueue';
 import {
   getTodayLeaderboard,
   RankedLeaderboardEntry,
@@ -119,9 +113,6 @@ export default function App() {
     playerIdentity,
     profile,
     dailySession,
-    unlockedAchievements,
-    backgroundUnlockedAchievements,
-    consumeBackgroundUnlockedAchievements,
     levelUpNotification,
     dismissLevelUpNotification,
     rankUpNotification,
@@ -206,10 +197,6 @@ export default function App() {
     source: 'daily' | 'practice' | 'store';
   } | null>(null);
   const [showOutcomeModal, setShowOutcomeModal] = useState(false);
-  const [achievementQueue, setAchievementQueue] = useState<AchievementDefinition[]>([]);
-  const [activeAchievement, setActiveAchievement] = useState<AchievementDefinition | null>(null);
-  const [awaitDailyResultDelay, setAwaitDailyResultDelay] = useState(false);
-  const [queueGapActive, setQueueGapActive] = useState(false);
   const [activeStreakNotification, setActiveStreakNotification] =
     useState<StreakNotificationEvent | null>(null);
   const [pendingStreakNotification, setPendingStreakNotification] =
@@ -225,7 +212,6 @@ export default function App() {
 
   const toastTimerRef = useRef<number | null>(null);
   const outcomeTimerRef = useRef<number | null>(null);
-  const achievementQueueTimerRef = useRef<number | null>(null);
   const hydratedAuthRef = useRef<boolean>(false);
   const isSubmittingGuessRef = useRef<boolean>(false);
   const isRequestingHintRef = useRef<boolean>(false);
@@ -287,6 +273,23 @@ export default function App() {
       setToastMessage(null);
     }, 2200);
   }, []);
+
+  // Preload expanded valid-guess dictionary in background after Home screen appears
+  useEffect(() => {
+    if (authStatus !== 'authenticated' || !dailySession || !isSplashDismissed) {
+      return;
+    }
+    const win = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (typeof win.requestIdleCallback === 'function') {
+      const idleId = win.requestIdleCallback(() => preloadValidGuesses(), { timeout: 1500 });
+      return () => win.cancelIdleCallback?.(idleId);
+    }
+    const timer = window.setTimeout(() => preloadValidGuesses(), 120);
+    return () => window.clearTimeout(timer);
+  }, [authStatus, dailySession, isSplashDismissed]);
 
   // Hydrate Daily (or an in-progress Practice set) cleanly once authentication & bootstrap finish
   useEffect(() => {
@@ -537,8 +540,6 @@ export default function App() {
         hasRankUp: Boolean(rankUpNotification),
         hasInviteWelcome: Boolean(inviteWelcomeCoins && inviteWelcomeCoins > 0),
         hasInviterJoined: Boolean(inviterJoinedNotification),
-        hasActiveAchievement: ACHIEVEMENTS_ENABLED && Boolean(activeAchievement),
-        hasQueuedAchievement: ACHIEVEMENTS_ENABLED && achievementQueue.length > 0,
         gameStatus,
         showOutcomeModal,
         showHelp,
@@ -554,8 +555,6 @@ export default function App() {
       rankUpNotification,
       inviteWelcomeCoins,
       inviterJoinedNotification,
-      activeAchievement,
-      achievementQueue.length,
       gameStatus,
       showOutcomeModal,
       showHelp,
@@ -600,7 +599,7 @@ export default function App() {
     };
   }, [authStatus, dailyInfo.dateKey, checkAndReconcileStreak]);
 
-  // Present streak popup before Level-Up / Rank-Up / Achievement popups when not in active play
+  // Present streak popup before Level-Up / Rank-Up / Invite popups when not in active play
   useEffect(() => {
     if (
       pendingStreakNotification &&
@@ -684,127 +683,11 @@ export default function App() {
     showPracticeHintModal,
   ]);
 
-  // Enqueue any background Daily achievement unlocks (e.g. bootstrap or midnight rollover)
-  useEffect(() => {
-    if (!ACHIEVEMENTS_ENABLED || backgroundUnlockedAchievements.length === 0) return;
-    const consumed = consumeBackgroundUnlockedAchievements();
-    if (consumed.length === 0) return;
-    setAchievementQueue((prev) => {
-      const existingIds = new Set(prev.map((a) => a.id));
-      if (activeAchievement) existingIds.add(activeAchievement.id);
-      const fresh = consumed.filter((a) => !existingIds.has(a.id));
-      return fresh.length > 0 ? [...prev, ...fresh] : prev;
-    });
-  }, [backgroundUnlockedAchievements, consumeBackgroundUnlockedAchievements, activeAchievement]);
-
-  // Orchestrate achievement queue display:
-  // - Never show during active typing on the game board (gameStatus === 'playing')
-  // - Always wait for Streak, Level-Up, Rank-Up, and blocking modals to finish first
-  // - Wait ~1s on Daily Result screen before showing the first newly unlocked popup
-  // - Wait ~500ms between consecutive queued popups
-  useEffect(() => {
-    if (!ACHIEVEMENTS_ENABLED || authStatus !== 'authenticated') {
-      setAchievementQueue([]);
-      setActiveAchievement(null);
-      setAwaitDailyResultDelay(false);
-      setQueueGapActive(false);
-      return;
-    }
-
-    if (queueGapActive) {
-      return;
-    }
-
-    const canDequeue = canDequeueNextAchievement({
-      hasPendingStreak: Boolean(pendingStreakNotification),
-      hasActiveStreak: Boolean(activeStreakNotification),
-      hasLevelUp: Boolean(levelUpNotification),
-      hasRankUp: Boolean(rankUpNotification),
-      hasInviteWelcome: Boolean(inviteWelcomeCoins && inviteWelcomeCoins > 0),
-      hasInviterJoined: Boolean(inviterJoinedNotification),
-      hasActiveAchievement: Boolean(activeAchievement),
-      hasQueuedAchievement: achievementQueue.length > 0,
-      gameStatus,
-      showOutcomeModal,
-      showHelp,
-      showDailyHintConfirm,
-      showPracticeHintModal,
-      hasInsufficientCoins: Boolean(insufficientCoinsData),
-      saveFailedModalOpen,
-    });
-
-    if (!canDequeue) {
-      return;
-    }
-
-    const delayMs = awaitDailyResultDelay
-      ? ACHIEVEMENT_TIMING_CONFIG.dailyResultDelayMs
-      : 0;
-
-    if (achievementQueueTimerRef.current !== null) {
-      window.clearTimeout(achievementQueueTimerRef.current);
-    }
-
-    achievementQueueTimerRef.current = window.setTimeout(() => {
-      achievementQueueTimerRef.current = null;
-      setAwaitDailyResultDelay(false);
-      setAchievementQueue((prev) => {
-        if (prev.length === 0) return prev;
-        const [next, ...rest] = prev;
-        setActiveAchievement(next);
-        return rest;
-      });
-    }, delayMs);
-
-    return () => {
-      if (achievementQueueTimerRef.current !== null) {
-        window.clearTimeout(achievementQueueTimerRef.current);
-        achievementQueueTimerRef.current = null;
-      }
-    };
-  }, [
-    authStatus,
-    pendingStreakNotification,
-    activeStreakNotification,
-    activeAchievement,
-    queueGapActive,
-    achievementQueue.length,
-    gameStatus,
-    showHelp,
-    showDailyHintConfirm,
-    showPracticeHintModal,
-    showOutcomeModal,
-    levelUpNotification,
-    rankUpNotification,
-    inviteWelcomeCoins,
-    inviterJoinedNotification,
-    insufficientCoinsData,
-    saveFailedModalOpen,
-    awaitDailyResultDelay,
-  ]);
-
-  const handleCloseActiveAchievement = useCallback(() => {
-    setActiveAchievement(null);
-    if (achievementQueue.length > 0) {
-      setQueueGapActive(true);
-      if (achievementQueueTimerRef.current !== null) {
-        window.clearTimeout(achievementQueueTimerRef.current);
-      }
-      achievementQueueTimerRef.current = window.setTimeout(() => {
-        achievementQueueTimerRef.current = null;
-        setQueueGapActive(false);
-      }, ACHIEVEMENT_TIMING_CONFIG.queueGapMs);
-    }
-  }, [achievementQueue.length]);
-
   // Cleanup pending timeouts on unmount
   useEffect(() => {
     return () => {
       if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
       if (outcomeTimerRef.current !== null) window.clearTimeout(outcomeTimerRef.current);
-      if (achievementQueueTimerRef.current !== null) {
-        window.clearTimeout(achievementQueueTimerRef.current);
-      }
     };
   }, []);
 
@@ -854,6 +737,7 @@ export default function App() {
         document.activeElement.blur();
       }
 
+      preloadValidGuesses();
       setMode(selectedMode);
       setInvalidRowShake(false);
       setLastRevealedRow(null);
@@ -965,6 +849,16 @@ export default function App() {
     }
 
     const submitted = buildMergedGuess(activeSlots, hintedLetters);
+    if (!isExpandedValidGuessesLoaded()) {
+      isSubmittingGuessRef.current = true;
+      try {
+        await ensureValidGuessesLoaded();
+      } catch {
+        // Fallback to built-in word set if lazy dictionary chunk fails offline
+      } finally {
+        isSubmittingGuessRef.current = false;
+      }
+    }
     if (!isValidGuessWord(submitted, mode === 'practice' ? targetWord : undefined)) {
       triggerRowShake('Not in word list');
       return;
@@ -1007,17 +901,6 @@ export default function App() {
             coinsEarned: data.coinsEarned ?? 0,
             xpEarned: data.xpEarned ?? 0,
           });
-
-          if (ACHIEVEMENTS_ENABLED && res.unlockedAchievements.length > 0) {
-            setAwaitDailyResultDelay(true);
-            setAchievementQueue((prev) => {
-              const existingIds = new Set(prev.map((a) => a.id));
-              if (activeAchievement) existingIds.add(activeAchievement.id);
-              const fresh = res.unlockedAchievements.filter((a) => !existingIds.has(a.id));
-              return fresh.length > 0 ? [...prev, ...fresh] : prev;
-            });
-          }
-
           if (won) {
             window.setTimeout(() => {
               setWonRow(rowIdx);
@@ -1138,7 +1021,6 @@ export default function App() {
     recordPracticeFinish,
     refreshLeaderboard,
     triggerRowShake,
-    activeAchievement,
   ]);
 
   const handleKeyInput = useCallback(
@@ -1512,8 +1394,6 @@ export default function App() {
         dismissInviteWelcomeCoins();
       } else if (activeQueuedPopup === 'invite_joined') {
         dismissInviterJoinedNotification();
-      } else if (activeQueuedPopup === 'achievement') {
-        handleCloseActiveAchievement();
       } else if (showDailyHintConfirm) {
         setShowDailyHintConfirm(false);
       } else if (showPracticeHintModal) {
@@ -1555,7 +1435,6 @@ export default function App() {
     dismissRankUpNotification,
     dismissInviteWelcomeCoins,
     dismissInviterJoinedNotification,
-    handleCloseActiveAchievement,
     closeStore,
     pauseOrigin,
     settingsOrigin,
@@ -1803,7 +1682,6 @@ export default function App() {
       ) : gameStatus === 'profile' ? (
         <ProfileScreen
           profile={profile}
-          unlockedAchievements={unlockedAchievements}
           playerName={currentUsername}
           onBack={() => setGameStatus('title')}
           onOpenLeaderboard={() => setGameStatus('leaderboard')}
@@ -2196,7 +2074,7 @@ export default function App() {
 
       {showHelp && <HelpModal onClose={() => setShowHelp(false)} />}
 
-      {/* Unified Notification Popup Queue: Streak -> Level-Up -> Rank-Up -> Achievement */}
+      {/* Unified Notification Popup Queue: Streak -> Level-Up -> Rank-Up -> Invite */}
       {activeQueuedPopup === 'streak' && activeStreakNotification?.type === 'freeze_used' && (
         <StreakFreezeUsedModal
           streakKept={activeStreakNotification.streakKept}
@@ -2253,14 +2131,6 @@ export default function App() {
           friendsCount={inviterJoinedNotification.friendsCount}
           isTopModal={!saveFailedModalOpen}
           onClose={dismissInviterJoinedNotification}
-        />
-      )}
-
-      {ACHIEVEMENTS_ENABLED && activeQueuedPopup === 'achievement' && activeAchievement && (
-        <AchievementUnlockedModal
-          achievement={activeAchievement}
-          isTopModal={!saveFailedModalOpen}
-          onCloseComplete={handleCloseActiveAchievement}
         />
       )}
 

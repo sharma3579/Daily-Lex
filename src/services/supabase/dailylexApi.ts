@@ -1,4 +1,3 @@
-import type { AchievementId } from '../../game/achievementsConfig';
 import type { CoinTransactionRecord, RankCompletionAward } from '../../game/coinWallet';
 import {
   AvatarId,
@@ -47,7 +46,6 @@ export interface RawPlayerRow {
   claimed_streak_milestones?: number[] | null;
   claimed_level_rewards?: number[] | null;
   claimed_rank_rewards?: string[] | null;
-  claimed_achievements?: string[] | null;
   invite_code?: string | null;
   updated_at?: string;
 }
@@ -157,7 +155,6 @@ export interface MappedBootstrapState {
   telegramId: string;
   displayName: string;
   profile: UserStatsRecord;
-  claimedAchievements: AchievementId[];
   puzzleNumber: number;
   dailySession: DailyRemoteSessionState;
   streakEvent: StreakNotificationEvent;
@@ -385,9 +382,6 @@ export function mapBootstrapPayload(
     .filter((entry): entry is PuzzleHistoryEntry => entry !== null);
 
   const coinHistory = Array.isArray(raw.coinTransactions) ? raw.coinTransactions : [];
-  const claimedAchievements = Array.isArray(raw.player.claimed_achievements)
-    ? (raw.player.claimed_achievements.filter((id): id is AchievementId => typeof id === 'string'))
-    : [];
 
   const profile = mapRawPlayerToProfile(raw.player, ownedThemes, ownedAvatars, history, {
     coinHistory,
@@ -465,7 +459,6 @@ export function mapBootstrapPayload(
     telegramId: String(raw.player.telegram_id),
     displayName: raw.player.display_name || 'Player',
     profile,
-    claimedAchievements,
     puzzleNumber,
     dailySession,
     streakEvent: normalizeStreakEvent(raw.streakEvent),
@@ -863,7 +856,6 @@ export async function creditCoinPackRemote(
 }
 
 export async function claimProgressionRewardsRemote(params: {
-  achievementIds?: readonly AchievementId[];
   levels?: readonly number[];
   milestones?: readonly number[];
 }): Promise<{ coinsAwarded: number; player: RawPlayerRow }> {
@@ -873,14 +865,12 @@ export async function claimProgressionRewardsRemote(params: {
     'award-coins',
     {
       type: 'claim_progression_rewards',
-      achievementIds: params.achievementIds ?? [],
       levels: params.levels ?? [],
       milestones: params.milestones ?? [],
     },
     'Could not sync progression rewards',
     () =>
       supabase.rpc('claim_progression_rewards', {
-        p_achievement_ids: params.achievementIds ?? [],
         p_levels: params.levels ?? [],
         p_milestones: params.milestones ?? [],
       })

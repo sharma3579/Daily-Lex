@@ -1,28 +1,18 @@
 import React, { useState } from 'react';
 import {
   ArrowLeft,
-  Award,
   CheckCircle2,
   ChevronRight,
-  Crown,
   Edit3,
   Flame,
   Grid3X3,
   History,
-  Lock,
   Medal,
   Sparkles,
   Trophy,
   XCircle,
-  Zap,
 } from 'lucide-react';
 import { AvatarId, PlayerProfile, getLevelInfo } from '../game/lexEngine';
-import {
-  ACHIEVEMENTS_CATALOG,
-  ACHIEVEMENTS_ENABLED,
-  AchievementIconId,
-  AchievementId,
-} from '../game/achievementsConfig';
 import { computeWinRate } from '../game/statsManager';
 import type { GuessDistribution } from '../services/storage/types';
 import { telegramHaptics } from '../services/telegram/telegramApp';
@@ -33,30 +23,12 @@ import { RankBadge } from './RankBadge';
 
 interface ProfileScreenProps {
   profile: PlayerProfile & { guessDistribution?: GuessDistribution };
-  unlockedAchievements?: readonly AchievementId[];
   playerName?: string | null;
   onBack: () => void;
   onOpenLeaderboard: () => void;
   onEquipAvatar: (avatarId: AvatarId) => boolean;
   onOpenStore: () => void;
   onOpenRanks?: () => void;
-}
-
-function renderProfileAchievementIcon(icon: AchievementIconId) {
-  switch (icon) {
-    case 'trophy':
-      return <Trophy className="w-5 h-5 fill-current" aria-hidden="true" />;
-    case 'bolt':
-      return <Zap className="w-5 h-5 fill-current" aria-hidden="true" />;
-    case 'sparkles':
-      return <Sparkles className="w-5 h-5 fill-current" aria-hidden="true" />;
-    case 'flame':
-      return <Flame className="w-5 h-5 fill-current animate-flame-hot" aria-hidden="true" />;
-    case 'award':
-      return <Award className="w-5 h-5" aria-hidden="true" />;
-    case 'crown':
-      return <Crown className="w-5 h-5 fill-current" aria-hidden="true" />;
-  }
 }
 
 function formatPuzzleDate(dateKey: string): string {
@@ -73,7 +45,6 @@ function formatPuzzleDate(dateKey: string): string {
 
 export function ProfileScreen({
   profile,
-  unlockedAchievements = [],
   playerName,
   onBack,
   onOpenLeaderboard,
@@ -82,13 +53,7 @@ export function ProfileScreen({
   onOpenRanks,
 }: ProfileScreenProps) {
   const levelInfo = getLevelInfo(profile.xp);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [showAvatarPicker, setShowAvatarPicker] = useState(false);
-
-  const showToast = (message: string) => {
-    setToastMessage(message);
-    window.setTimeout(() => setToastMessage(null), 2400);
-  };
 
   // User display name from Telegram (@username if present, else firstName, else Player)
   const displayName = playerName?.trim() ? playerName.trim() : 'Player';
@@ -115,13 +80,6 @@ export function ProfileScreen({
       ? buckets.find((b) => (profile.guessDistribution?.[b] ?? 0) === maxBucketCount)
       : null;
 
-  // Achievements connected to the single centralized catalog & persisted unlock list
-  const unlockedSet = new Set<AchievementId>(unlockedAchievements);
-  const achievements = ACHIEVEMENTS_CATALOG.map((ach) => ({
-    ...ach,
-    unlocked: unlockedSet.has(ach.id),
-  }));
-
   // Recent daily challenges only (last 3, strictly hiding answer words)
   const recentDailyPuzzles = (profile.history || [])
     .filter((entry) => entry.mode === 'daily')
@@ -130,16 +88,6 @@ export function ProfileScreen({
   return (
     <div className="relative min-h-[var(--tg-viewport-stable-height,100dvh)] w-full bg-[#0B1326] bg-lex-grid text-[#EEF0FF] font-home-body antialiased selection:bg-[#10B981] selection:text-[#002113] flex justify-center overflow-x-hidden">
       <div className="relative min-h-[var(--tg-viewport-stable-height,100dvh)] w-full max-w-[430px] mx-auto flex flex-col gap-4 overflow-hidden px-4 pt-3 pb-8">
-        {/* Floating Toast Notification */}
-        {toastMessage && (
-          <div
-            role="status"
-            aria-live="polite"
-            className="pointer-events-none fixed top-16 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-[#171F33]/95 backdrop-blur-md border border-[#4EDEA3]/50 text-[#EEF0FF] text-[13px] font-semibold shadow-2xl shadow-black/60 whitespace-nowrap"
-          >
-            {toastMessage}
-          </div>
-        )}
 
         {/* Top Contextual Header (Back Arrow + Title, No bottom nav) */}
         <header className="relative z-10 grid grid-cols-3 items-center">
@@ -474,89 +422,7 @@ export function ProfileScreen({
           </article>
         </section>
 
-        {/* Section 5: Achievements */}
-        <section aria-labelledby="ach-heading" className="relative z-10 flex flex-col gap-2">
-          <div className="flex items-center justify-between">
-            <h2
-              id="ach-heading"
-              className="font-home-headline text-[16px] leading-[22px] font-bold text-[#EEF0FF]"
-            >
-              Achievements
-            </h2>
-            {ACHIEVEMENTS_ENABLED && (
-              <button
-                type="button"
-                onClick={() => showToast('Achievements gallery coming soon!')}
-                className="min-h-[44px] px-2 inline-flex items-center font-home-body text-[13px] font-semibold text-[#4EDEA3] hover:underline cursor-pointer"
-              >
-                View all
-              </button>
-            )}
-          </div>
-
-          {ACHIEVEMENTS_ENABLED ? (
-            <div className="flex items-start gap-2.5 overflow-x-auto pb-1 no-scrollbar">
-              {achievements.map((ach) => (
-                <button
-                  key={ach.id}
-                  type="button"
-                  data-testid={`profile-achievement-${ach.id}`}
-                  data-unlocked={ach.unlocked ? 'true' : 'false'}
-                  onClick={() =>
-                    showToast(
-                      ach.unlocked
-                        ? `${ach.name} — Unlocked (+${ach.rewardCoins} Coins)`
-                        : `${ach.name} — ${ach.description}`
-                    )
-                  }
-                  className="shrink-0 flex flex-col items-center gap-1 w-[68px] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3] rounded-lg"
-                >
-                  <div
-                    className={`w-12 h-12 rounded-full border flex items-center justify-center transition-transform active:scale-95 ${
-                      ach.unlocked
-                        ? ach.accent === 'amber'
-                          ? 'bg-[#F59E0B]/20 border-[#FFB95F]/70 text-[#FFB95F] shadow-md shadow-[#F59E0B]/20'
-                          : 'bg-[#10B981]/20 border-[#4EDEA3]/70 text-[#4EDEA3] shadow-md shadow-[#10B981]/20'
-                        : 'bg-[#2D3449] border-[#283044] text-[#6F778E]'
-                    }`}
-                  >
-                    {ach.unlocked ? (
-                      renderProfileAchievementIcon(ach.icon)
-                    ) : (
-                      <Lock className="w-4 h-4 text-[#6F778E]" aria-hidden="true" />
-                    )}
-                  </div>
-                  <span
-                    className={`font-home-body text-[11px] leading-[13px] font-semibold text-center w-full line-clamp-2 ${
-                      ach.unlocked ? 'text-[#EEF0FF]' : 'text-[#6F778E]'
-                    }`}
-                  >
-                    {ach.name}
-                  </span>
-                </button>
-              ))}
-            </div>
-          ) : (
-            <div
-              data-testid="profile-achievements-coming-soon"
-              className="p-4 rounded-xl bg-[#131B2E]/90 border border-[#283044] flex items-center gap-3"
-            >
-              <div className="w-11 h-11 rounded-full bg-[#222A3D] border border-[#283044] flex items-center justify-center shrink-0 text-[#FFB95F]">
-                <Award className="w-5 h-5" aria-hidden="true" />
-              </div>
-              <div className="flex flex-col gap-0.5 min-w-0">
-                <span className="font-home-headline text-[14px] leading-[20px] font-bold text-[#EEF0FF]">
-                  Coming Soon
-                </span>
-                <span className="font-home-body text-[12px] leading-[17px] text-[#A3ABC4]">
-                  Achievements and milestone rewards are on the way.
-                </span>
-              </div>
-            </div>
-          )}
-        </section>
-
-        {/* Section 6: Past Scores Shortcut + Last 3 Results (Strictly Hiding Target Words) */}
+        {/* Section 5: Past Scores Shortcut + Last 3 Results (Strictly Hiding Target Words) */}
         <section aria-labelledby="past-heading" className="relative z-10 flex flex-col gap-2">
           <div className="flex items-center justify-between">
             <h2
