@@ -804,6 +804,8 @@ SECURITY DEFINER
 SET search_path = public
 AS $$
 DECLARE
+  c_daily_reward_cap constant integer := 30;
+
   v_tid bigint := public.auth_telegram_id();
   v_player public.players%ROWTYPE;
   v_guesses integer := LEAST(6, GREATEST(1, COALESCE(p_guesses_used, 4)));
@@ -814,8 +816,11 @@ DECLARE
   v_prog record;
   v_key text;
   v_tx record;
+  v_ist_today date := (now() AT TIME ZONE 'Asia/Kolkata')::date;
+  v_ist_day_start timestamptz := ((now() AT TIME ZONE 'Asia/Kolkata')::date::timestamp AT TIME ZONE 'Asia/Kolkata');
   v_last_practice_at timestamptz;
-  v_daily_practice_count integer;
+  v_daily_practice_count integer := 0;
+  v_new_practice_count integer := 0;
 BEGIN
   IF v_tid IS NULL THEN
     RAISE EXCEPTION 'unauthorized';
@@ -850,20 +855,43 @@ BEGIN
   ELSIF p_action = 'practice_finish' THEN
     v_key := COALESCE(NULLIF(BTRIM(p_idempotency_key), ''), 'practice_finish:' || gen_random_uuid()::text);
 
-    -- Enforce server-side anti-farming cooldown (5s) and daily cap (30/24h)
+    -- Count today's rewarded Practice games per player strictly by India midnight (IST).
     SELECT MAX(created_at), COUNT(*)::integer
       INTO v_last_practice_at, v_daily_practice_count
       FROM public.coin_transactions
      WHERE telegram_id = v_tid
        AND reason IN ('practice_win', 'practice_loss')
-       AND created_at >= (now() - interval '24 hours');
+       AND created_at >= v_ist_day_start;
 
-    IF v_last_practice_at IS NOT NULL AND (now() - v_last_practice_at) < interval '5 seconds' THEN
-      RAISE EXCEPTION 'practice_rate_limited';
+    v_daily_practice_count := COALESCE(v_daily_practice_count, 0);
+
+    -- Daily reward cap reached: never block or error, return 0 coins & 0 XP.
+    IF v_daily_practice_count >= c_daily_reward_cap THEN
+      RETURN jsonb_build_object(
+        'rewarded', false,
+        'capReached', true,
+        'rateLimited', false,
+        'rewardsRemainingToday', 0,
+        'dailyCap', c_daily_reward_cap,
+        'coinsDelta', 0,
+        'xpDelta', 0,
+        'levelUpCoinsAwarded', 0,
+        'newlyReachedLevel', NULL,
+        'newlyCompletedRanks', '[]'::jsonb,
+        'rankCoinsAwarded', 0,
+        'rankXpAwarded', 0,
+        'player', to_jsonb(v_player)
+      );
     END IF;
 
-    IF COALESCE(v_daily_practice_count, 0) >= 30 THEN
+    -- Non-blocking 5-second reward cooldown: skips reward only, never blocks play.
+    IF v_last_practice_at IS NOT NULL AND (now() - v_last_practice_at) < interval '5 seconds' THEN
       RETURN jsonb_build_object(
+        'rewarded', false,
+        'capReached', false,
+        'rateLimited', true,
+        'rewardsRemainingToday', GREATEST(0, c_daily_reward_cap - v_daily_practice_count),
+        'dailyCap', c_daily_reward_cap,
         'coinsDelta', 0,
         'xpDelta', 0,
         'levelUpCoinsAwarded', 0,
@@ -908,6 +936,11 @@ BEGIN
     IF NOT v_tx.applied THEN
       SELECT * INTO v_player FROM public.players WHERE telegram_id = v_tid;
       RETURN jsonb_build_object(
+        'rewarded', false,
+        'capReached', (v_daily_practice_count >= c_daily_reward_cap),
+        'rateLimited', false,
+        'rewardsRemainingToday', GREATEST(0, c_daily_reward_cap - v_daily_practice_count),
+        'dailyCap', c_daily_reward_cap,
         'coinsDelta', 0,
         'xpDelta', 0,
         'levelUpCoinsAwarded', 0,
@@ -918,6 +951,8 @@ BEGIN
         'player', to_jsonb(v_player)
       );
     END IF;
+
+    v_new_practice_count := v_daily_practice_count + 1;
 
     v_prev_level := LEAST(100, GREATEST(v_player.level, public.lex_level_from_xp(v_player.xp)));
     IF v_prev_level >= 100 THEN
@@ -936,6 +971,11 @@ BEGIN
     SELECT * INTO v_player FROM public.players WHERE telegram_id = v_tid;
 
     RETURN jsonb_build_object(
+      'rewarded', true,
+      'capReached', (v_new_practice_count >= c_daily_reward_cap),
+      'rateLimited', false,
+      'rewardsRemainingToday', GREATEST(0, c_daily_reward_cap - v_new_practice_count),
+      'dailyCap', c_daily_reward_cap,
       'coinsDelta', v_coins_delta,
       'xpDelta', v_xp_delta + COALESCE(v_prog.rank_xp, 0),
       'levelUpCoinsAwarded', COALESCE(v_prog.level_coins, 0),

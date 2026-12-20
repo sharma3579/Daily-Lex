@@ -894,6 +894,11 @@ export async function equipCosmeticRemote(
 }
 
 export interface RecordPracticeActionResponse {
+  rewarded?: boolean;
+  capReached?: boolean;
+  rateLimited?: boolean;
+  rewardsRemainingToday?: number;
+  dailyCap?: number;
   coinsDelta: number;
   xpDelta: number;
   levelUpCoinsAwarded?: number;

@@ -1296,7 +1296,14 @@ export function useDailyLexState() {
     async (
       won: boolean,
       guessesUsed: number = won ? 4 : 6
-    ): Promise<{ coinsEarned: number; xpEarned: number } | null> => {
+    ): Promise<{
+      coinsEarned: number;
+      xpEarned: number;
+      rewarded?: boolean;
+      capReached?: boolean;
+      rateLimited?: boolean;
+      rewardsRemainingToday?: number;
+    } | null> => {
       if (previewModeRef.current) {
         notifyPreviewBlocked();
         return null;
@@ -1313,32 +1320,83 @@ export function useDailyLexState() {
         const previousLevel = Math.max(current.level, getLevelInfo(current.xp).level);
         const info = getDailyPuzzleInfo();
         const idempotencyKey = generateWalletTxId('practice_finish');
-        const localOutcome = applyRoundOutcome(current, {
-          mode: 'practice',
-          puzzleNumber: 0,
-          dateKey: info.dateKey,
-          targetWord: 'PRACT',
-          guessesUsed: clampedGuesses,
-          won,
-          elapsedSeconds: 45,
-          hintsUsed: 0,
-        });
-
-        // Save earned progress locally first and queue if offline/remote fails
-        persistProfileLocally(localOutcome.nextProfile);
-        if (localOutcome.newlyReachedLevel && localOutcome.levelUpCoinsAwarded > 0) {
-          queueLevelUpPopupIfNeeded(
-            localOutcome.nextProfile,
-            localOutcome.newlyReachedLevel,
-            localOutcome.levelUpCoinsAwarded
-          );
-        }
-        queueRankUpPopupIfNeeded(localOutcome.newlyCompletedRanks);
+        const computeLocalOutcome = () =>
+          applyRoundOutcome(current, {
+            mode: 'practice',
+            puzzleNumber: 0,
+            dateKey: info.dateKey,
+            targetWord: 'PRACT',
+            guessesUsed: clampedGuesses,
+            won,
+            elapsedSeconds: 45,
+            hintsUsed: 0,
+          });
 
         setIsSaving(true);
         setSaveError(null);
         try {
           if (isDeviceOffline()) {
+            const localOutcome = computeLocalOutcome();
+            persistProfileLocally(localOutcome.nextProfile);
+            if (localOutcome.newlyReachedLevel && localOutcome.levelUpCoinsAwarded > 0) {
+              queueLevelUpPopupIfNeeded(
+                localOutcome.nextProfile,
+                localOutcome.newlyReachedLevel,
+                localOutcome.levelUpCoinsAwarded
+              );
+            }
+            queueRankUpPopupIfNeeded(localOutcome.newlyCompletedRanks);
+            enqueueAndNotifySaveFailure({
+              type: 'record_practice_action',
+              action: 'practice_finish',
+              won,
+              guessesUsed: clampedGuesses,
+              idempotencyKey,
+            });
+            return {
+              coinsEarned: localOutcome.coinsEarned,
+              xpEarned: localOutcome.xpEarned,
+              rewarded: true,
+              capReached: false,
+            };
+          }
+
+          const res = await recordPracticeActionRemote(
+            'practice_finish',
+            won,
+            idempotencyKey,
+            clampedGuesses
+          );
+
+          const merged = mergeRemotePlayerProfile(res.player, current);
+          persistProfileLocally(merged);
+
+          if (res.rewarded !== false) {
+            if ((res.newlyReachedLevel ?? null) && (res.levelUpCoinsAwarded ?? 0) > 0) {
+              queueLevelUpPopupIfNeeded(
+                merged,
+                res.newlyReachedLevel ?? previousLevel + 1,
+                res.levelUpCoinsAwarded ?? getLevelUpCoinsForLevel(previousLevel + 1)
+              );
+            }
+            if (res.newlyCompletedRanks && res.newlyCompletedRanks.length > 0) {
+              queueRankUpPopupIfNeeded(res.newlyCompletedRanks);
+            }
+          }
+
+          failurePopupShownRef.current = false;
+          return {
+            coinsEarned: res.coinsDelta,
+            xpEarned: res.xpDelta,
+            rewarded: res.rewarded,
+            capReached: res.capReached,
+            rateLimited: res.rateLimited,
+            rewardsRemainingToday: res.rewardsRemainingToday,
+          };
+        } catch (err) {
+          if (!isBusinessValidationError(err)) {
+            const localOutcome = computeLocalOutcome();
+            persistProfileLocally(localOutcome.nextProfile);
             enqueueAndNotifySaveFailure({
               type: 'record_practice_action',
               action: 'practice_finish',
@@ -1351,46 +1409,10 @@ export function useDailyLexState() {
               xpEarned: localOutcome.xpEarned,
             };
           }
-
-          const res = await recordPracticeActionRemote(
-            'practice_finish',
-            won,
-            idempotencyKey,
-            clampedGuesses
-          );
-
-          const merged = mergeRemotePlayerProfile(res.player, localOutcome.nextProfile);
-          persistProfileLocally(merged);
-
-          if ((res.newlyReachedLevel ?? null) && (res.levelUpCoinsAwarded ?? 0) > 0) {
-            queueLevelUpPopupIfNeeded(
-              merged,
-              res.newlyReachedLevel ?? previousLevel + 1,
-              res.levelUpCoinsAwarded ?? getLevelUpCoinsForLevel(previousLevel + 1)
-            );
-          }
-          if (res.newlyCompletedRanks && res.newlyCompletedRanks.length > 0) {
-            queueRankUpPopupIfNeeded(res.newlyCompletedRanks);
-          }
-
-          failurePopupShownRef.current = false;
           return {
-            coinsEarned: res.coinsDelta,
-            xpEarned: res.xpDelta,
-          };
-        } catch (err) {
-          if (!isBusinessValidationError(err)) {
-            enqueueAndNotifySaveFailure({
-              type: 'record_practice_action',
-              action: 'practice_finish',
-              won,
-              guessesUsed: clampedGuesses,
-              idempotencyKey,
-            });
-          }
-          return {
-            coinsEarned: localOutcome.coinsEarned,
-            xpEarned: localOutcome.xpEarned,
+            coinsEarned: 0,
+            xpEarned: 0,
+            rewarded: false,
           };
         } finally {
           setIsSaving(false);

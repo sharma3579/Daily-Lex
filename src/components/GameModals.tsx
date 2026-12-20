@@ -112,6 +112,7 @@ interface OutcomeModalProps {
   score: number;
   coinsEarned: number;
   xpEarned: number;
+  practiceRewardCapReached?: boolean;
   countdownText: string;
   profile: PlayerProfile;
   playerName?: string | null;
@@ -133,6 +134,7 @@ export function OutcomeModal({
   score,
   coinsEarned,
   xpEarned,
+  practiceRewardCapReached = false,
   countdownText,
   profile,
   playerName,
@@ -357,6 +359,15 @@ export function OutcomeModal({
             <span>Next {countdownText}</span>
           </div>
         </div>
+
+        {mode === 'practice' && practiceRewardCapReached && (
+          <p
+            data-testid="practice-reward-cap-message"
+            className="text-center text-xs font-semibold text-[#47607A] bg-[#EDF5FA] border border-[#D4E4F0] rounded-xl px-3 py-2 -mt-1.5 mb-3.5"
+          >
+            Keep practicing, rewards return tomorrow
+          </p>
+        )}
 
         {/* Sharing & Next Actions */}
         {mode === 'practice' ? (

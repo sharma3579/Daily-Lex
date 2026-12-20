@@ -172,10 +172,12 @@ export default function App() {
     score: number;
     coinsEarned: number;
     xpEarned: number;
+    capReached?: boolean;
   }>({
     score: 0,
     coinsEarned: 0,
     xpEarned: 0,
+    capReached: false,
   });
 
   const [invalidRowShake, setInvalidRowShake] = useState(false);
@@ -808,7 +810,7 @@ export default function App() {
         setHintedLetters({});
         setHintsUsed(0);
         setRoundWon(null);
-        setLastOutcomeReward({ score: 0, coinsEarned: 0, xpEarned: 0 });
+        setLastOutcomeReward({ score: 0, coinsEarned: 0, xpEarned: 0, capReached: false });
         setShowOutcomeModal(false);
         setGameStatus('playing');
       }
@@ -987,6 +989,7 @@ export default function App() {
       });
 
       const remoteRewards = await recordPracticeFinish(won, nextGuesses.length);
+      const capReached = Boolean(remoteRewards?.capReached && remoteRewards.rewarded === false);
       setLastOutcomeReward({
         score: 0,
         coinsEarned: isPreviewMode
@@ -995,6 +998,7 @@ export default function App() {
         xpEarned: isPreviewMode
           ? 0
           : (remoteRewards?.xpEarned ?? fallbackRewards.xpEarned),
+        capReached,
       });
 
       outcomeTimerRef.current = window.setTimeout(() => {
@@ -2073,6 +2077,7 @@ export default function App() {
           score={lastOutcomeReward.score}
           coinsEarned={lastOutcomeReward.coinsEarned}
           xpEarned={lastOutcomeReward.xpEarned}
+          practiceRewardCapReached={mode === 'practice' && Boolean(lastOutcomeReward.capReached)}
           countdownText={countdownText}
           profile={profile}
           playerName={currentUsername}
