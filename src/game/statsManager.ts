@@ -480,6 +480,7 @@ export type StorePurchaseError =
   | 'already_owned'
   | 'insufficient_coins'
   | 'not_found'
+  | 'stars_only'
   | 'save_failed';
 
 export function buyTheme(
@@ -548,6 +549,9 @@ export function buyAvatar(
 ): { nextProfile: UserStatsRecord; success: boolean; error?: StorePurchaseError } {
   const avatar = getAvatarDefinition(avatarId);
   if (!avatar) return { nextProfile: profile, success: false, error: 'not_found' };
+  if (avatar.starsLocked || avatar.currency === 'stars') {
+    return { nextProfile: profile, success: false, error: 'stars_only' };
+  }
   if (profile.ownedAvatars.includes(avatarId)) {
     return { nextProfile: profile, success: false, error: 'already_owned' };
   }
@@ -584,6 +588,10 @@ export function selectAvatar(
   profile: UserStatsRecord,
   avatarId: AvatarId
 ): { nextProfile: UserStatsRecord; success: boolean } {
+  const avatar = getAvatarDefinition(avatarId);
+  if (!avatar || avatar.starsLocked || avatar.currency === 'stars') {
+    return { nextProfile: profile, success: false };
+  }
   if (!profile.ownedAvatars.includes(avatarId)) {
     return { nextProfile: profile, success: false };
   }

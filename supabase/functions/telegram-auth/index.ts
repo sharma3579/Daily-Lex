@@ -287,8 +287,8 @@ Deno.serve(async (req: Request) => {
       await adminClient.from('inventory').upsert(
         [
           { telegram_id: telegramIdNum, item_type: 'theme', item_id: 'midnight', quantity: 1, owned: true },
-          { telegram_id: telegramIdNum, item_type: 'avatar', item_id: 'headset', quantity: 1, owned: true },
-          { telegram_id: telegramIdNum, item_type: 'avatar', item_id: 'cyber', quantity: 1, owned: true },
+          { telegram_id: telegramIdNum, item_type: 'avatar', item_id: 'headset_boy', quantity: 1, owned: true },
+          { telegram_id: telegramIdNum, item_type: 'avatar', item_id: 'headset_girl', quantity: 1, owned: true },
         ],
         { onConflict: 'telegram_id,item_type,item_id' }
       );

@@ -41,7 +41,14 @@ export type GameStatus =
   | 'settings';
 export type GameMode = 'daily' | 'practice';
 export type BoardThemeId = 'midnight' | 'neon' | 'sunset' | 'ocean';
-export type AvatarId = 'headset' | 'cyber' | 'owl' | 'astronaut';
+export type AvatarId =
+  | 'headset_boy'
+  | 'headset_girl'
+  | 'cyber_girl'
+  | 'cyber_boy'
+  | 'astronaut'
+  | 'owl'
+  | 'dragon_knight';
 
 export const MAX_GUESSES = 6;
 export const WORD_LENGTH = 5;
@@ -121,8 +128,8 @@ export const DEFAULT_PROFILE: PlayerProfile = {
   lastStreakActivityDateKey: null,
   ownedThemes: ['midnight'],
   activeTheme: 'midnight',
-  ownedAvatars: ['headset', 'cyber'],
-  activeAvatar: 'headset',
+  ownedAvatars: ['headset_boy', 'headset_girl'],
+  activeAvatar: 'headset_boy',
   streakFreezes: 0,
   lastStreakFreezeDateKey: null,
   lastStreakNotificationDateKey: null,

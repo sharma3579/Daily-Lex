@@ -31,8 +31,8 @@ function createBasePayload(overrides?: Partial<RawBootstrapPayload>): RawBootstr
     },
     inventory: [
       { item_type: 'theme', item_id: 'midnight', quantity: 1, owned: true },
-      { item_type: 'avatar', item_id: 'headset', quantity: 1, owned: true },
-      { item_type: 'avatar', item_id: 'cyber', quantity: 1, owned: true },
+      { item_type: 'avatar', item_id: 'headset_boy', quantity: 1, owned: true },
+      { item_type: 'avatar', item_id: 'headset_girl', quantity: 1, owned: true },
     ],
     history: [],
     puzzleNumber: 344,
@@ -43,7 +43,7 @@ function createBasePayload(overrides?: Partial<RawBootstrapPayload>): RawBootstr
   };
 }
 
-test('mapBootstrapPayload builds clean new-player defaults with 150 coins, level 1, streak 0, Midnight theme, Headset + Cyber', () => {
+test('mapBootstrapPayload builds clean new-player defaults with 150 coins, level 1, streak 0, Midnight theme, Headset Boy + Headset Girl', () => {
   const mapped = mapBootstrapPayload(
     createBasePayload({
       player: {
@@ -74,8 +74,8 @@ test('mapBootstrapPayload builds clean new-player defaults with 150 coins, level
   assert.equal(mapped.profile.streak, 0);
   assert.equal(mapped.profile.activeTheme, 'midnight');
   assert.deepEqual(mapped.profile.ownedThemes, ['midnight']);
-  assert.equal(mapped.profile.activeAvatar, 'headset');
-  assert.deepEqual(mapped.profile.ownedAvatars, ['headset', 'cyber']);
+  assert.equal(mapped.profile.activeAvatar, 'headset_boy');
+  assert.deepEqual(mapped.profile.ownedAvatars, ['headset_boy', 'headset_girl']);
   assert.deepEqual(mapped.profile.claimedStreakMilestones, [7]);
   assert.deepEqual(mapped.profile.claimedLevelRewards, [2]);
   assert.equal(mapped.profile.coinHistory.length, 1);
@@ -287,5 +287,35 @@ test('mapBootstrapPayload maps last_streak_activity_date and server streakEvent 
 
   const defaultPayload = mapBootstrapPayload(createBasePayload(), '2026-12-17');
   assert.deepEqual(defaultPayload.streakEvent, { type: 'none' });
+
+  const legacyMappedPayload = mapBootstrapPayload(
+    createBasePayload({
+      player: {
+        ...createBasePayload().player,
+        avatar: 'cyber',
+      },
+      inventory: [
+        { item_type: 'theme', item_id: 'midnight', quantity: 1, owned: true },
+        { item_type: 'avatar', item_id: 'headset', quantity: 1, owned: true },
+        { item_type: 'avatar', item_id: 'gamer', quantity: 1, owned: true },
+        { item_type: 'avatar', item_id: 'cyber', quantity: 1, owned: true },
+        { item_type: 'avatar', item_id: 'owl', quantity: 1, owned: true },
+      ],
+    }),
+    '2026-12-17'
+  );
+  assert.equal(legacyMappedPayload.profile.activeAvatar, 'cyber_boy');
+  assert.deepEqual(legacyMappedPayload.profile.ownedAvatars, ['headset_boy', 'headset_girl', 'cyber_boy']);
+
+  const unknownAvatarPayload = mapBootstrapPayload(
+    createBasePayload({
+      player: {
+        ...createBasePayload().player,
+        avatar: 'unknown_old_id',
+      },
+    }),
+    '2026-12-17'
+  );
+  assert.equal(unknownAvatarPayload.profile.activeAvatar, 'headset_boy');
 });
 

@@ -208,10 +208,17 @@ export const COIN_ECONOMY_CONFIG = {
       ocean: 600,
     },
     avatarPrices: {
-      headset: 0,
-      cyber: 0,
-      owl: 300,
+      headset_boy: 0,
+      headset_girl: 0,
+      cyber_girl: 300,
+      cyber_boy: 300,
       astronaut: 500,
+      owl: 0,
+      dragon_knight: 0,
+    },
+    avatarStarsPrices: {
+      owl: 20,
+      dragon_knight: 50,
     },
     coinPacks: [
       { id: 'coins_500', coins: 500, priceInr: '₹79' },

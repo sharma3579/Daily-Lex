@@ -835,8 +835,25 @@ BEGIN
      WHERE telegram_id = v_tid
     RETURNING * INTO v_player;
   ELSIF p_item_type = 'avatar' THEN
-    IF p_item_id IN ('headset', 'cyber') THEN
+    IF p_item_id IN ('owl', 'dragon_knight') THEN
+      RAISE EXCEPTION 'stars_only: Coming soon with Telegram Stars';
+    END IF;
+    IF p_item_id NOT IN (
+      'headset_boy', 'headset_girl', 'cyber_girl', 'cyber_boy', 'astronaut',
+      'headset', 'gamer', 'cyber'
+    ) THEN
+      RAISE EXCEPTION 'invalid_item';
+    END IF;
+    IF p_item_id IN ('headset_boy', 'headset_girl', 'headset', 'gamer') THEN
       v_owned := true;
+    ELSIF p_item_id IN ('cyber_boy', 'cyber') THEN
+      SELECT EXISTS(
+        SELECT 1 FROM public.inventory
+        WHERE telegram_id = v_tid
+          AND item_type = 'avatar'
+          AND item_id IN ('cyber_boy', 'cyber')
+          AND owned = true
+      ) INTO v_owned;
     ELSE
       SELECT EXISTS(
         SELECT 1 FROM public.inventory
@@ -847,7 +864,12 @@ BEGIN
       RAISE EXCEPTION 'avatar not owned';
     END IF;
     UPDATE public.players
-       SET avatar = p_item_id,
+       SET avatar = CASE p_item_id
+             WHEN 'headset' THEN 'headset_boy'
+             WHEN 'gamer' THEN 'headset_girl'
+             WHEN 'cyber' THEN 'cyber_boy'
+             ELSE p_item_id
+           END,
            updated_at = now()
      WHERE telegram_id = v_tid
     RETURNING * INTO v_player;

@@ -720,9 +720,13 @@ BEGIN
     v_key := COALESCE(NULLIF(BTRIM(p_idempotency_key), ''), 'store_theme:' || p_item_id);
 
   ELSIF p_item_type = 'avatar' THEN
+    IF p_item_id IN ('owl', 'dragon_knight') THEN
+      RAISE EXCEPTION 'stars_only: Coming soon with Telegram Stars';
+    END IF;
     v_reason := 'store_avatar';
     v_price := CASE p_item_id
-      WHEN 'owl' THEN 300
+      WHEN 'cyber_girl' THEN 300
+      WHEN 'cyber_boy' THEN 300
       WHEN 'astronaut' THEN 500
       ELSE NULL
     END;

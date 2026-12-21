@@ -446,8 +446,8 @@ test('Hint spending, Store purchases, Coin Packs, and Dev reset route cleanly th
   assert.equal(themeRes.success, true);
   assert.equal(themeRes.nextProfile.coins, 125);
 
-  // Try buying Avatar Owl (300) with 125 coins -> insufficient_coins
-  const avatarFail = buyAvatar(themeRes.nextProfile, 'owl', 'buy_avatar_owl');
+  // Try buying Avatar Cyber Girl (300) with 125 coins -> insufficient_coins
+  const avatarFail = buyAvatar(themeRes.nextProfile, 'cyber_girl', 'buy_avatar_cyber_girl');
   assert.equal(avatarFail.success, false);
   assert.equal(avatarFail.error, 'insufficient_coins');
   assert.equal(avatarFail.nextProfile.coins, 125);

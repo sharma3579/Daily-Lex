@@ -8,7 +8,13 @@ import {
   RankId,
   TileState,
 } from '../../game/lexEngine';
-import { AVATAR_CATALOG, BOARD_THEMES } from '../../game/storeCatalog';
+import {
+  BOARD_THEMES,
+  DEFAULT_AVATAR_ID,
+  FREE_STARTER_AVATAR_IDS,
+  isStarsLockedAvatar,
+  resolveAvatarId,
+} from '../../game/storeCatalog';
 import type { GuessBucket, GuessDistribution, UserStatsRecord } from '../storage/types';
 import type { StreakNotificationEvent } from '../../game/statsManager';
 import { STORAGE_SCHEMA_VERSION } from '../storage/types';
@@ -167,14 +173,9 @@ export interface TelegramAuthResponse {
 }
 
 const VALID_THEME_IDS = new Set<BoardThemeId>(BOARD_THEMES.map((t) => t.id));
-const VALID_AVATAR_IDS = new Set<AvatarId>(AVATAR_CATALOG.map((a) => a.id));
 
 function isValidThemeId(id: string): id is BoardThemeId {
   return VALID_THEME_IDS.has(id as BoardThemeId);
-}
-
-function isValidAvatarId(id: string): id is AvatarId {
-  return VALID_AVATAR_IDS.has(id as AvatarId);
 }
 
 function normalizeTileState(val: unknown): TileState {
@@ -255,16 +256,24 @@ export function mapRawPlayerToProfile(
   }
 ): UserStatsRecord {
   const themes = Array.from(new Set<BoardThemeId>(['midnight', ...ownedThemes]));
-  const avatars = Array.from(new Set<AvatarId>(['headset', 'cyber', ...ownedAvatars]));
+  const avatars = Array.from(
+    new Set<AvatarId>([
+      ...FREE_STARTER_AVATAR_IDS,
+      ...ownedAvatars
+        .map((id) => resolveAvatarId(id))
+        .filter((id) => !isStarsLockedAvatar(id)),
+    ])
+  );
 
   const activeTheme: BoardThemeId =
     isValidThemeId(player.active_theme) && themes.includes(player.active_theme)
       ? player.active_theme
       : 'midnight';
+  const resolvedAvatar = resolveAvatarId(player.avatar);
   const activeAvatar: AvatarId =
-    isValidAvatarId(player.avatar) && avatars.includes(player.avatar)
-      ? player.avatar
-      : 'headset';
+    !isStarsLockedAvatar(resolvedAvatar) && avatars.includes(resolvedAvatar)
+      ? resolvedAvatar
+      : DEFAULT_AVATAR_ID;
 
   const claimedStreakMilestones =
     Array.isArray(player.claimed_streak_milestones)
@@ -347,14 +356,17 @@ export function mapBootstrapPayload(
 ): MappedBootstrapState {
   const invRows = Array.isArray(raw.inventory) ? raw.inventory : [];
   const ownedThemes: BoardThemeId[] = ['midnight'];
-  const ownedAvatars: AvatarId[] = ['headset', 'cyber'];
+  const ownedAvatars: AvatarId[] = [...FREE_STARTER_AVATAR_IDS];
 
   for (const item of invRows) {
     if (!item.owned) continue;
     if (item.item_type === 'theme' && isValidThemeId(item.item_id)) {
       if (!ownedThemes.includes(item.item_id)) ownedThemes.push(item.item_id);
-    } else if (item.item_type === 'avatar' && isValidAvatarId(item.item_id)) {
-      if (!ownedAvatars.includes(item.item_id)) ownedAvatars.push(item.item_id);
+    } else if (item.item_type === 'avatar') {
+      const resolved = resolveAvatarId(item.item_id);
+      if (!isStarsLockedAvatar(resolved) && !ownedAvatars.includes(resolved)) {
+        ownedAvatars.push(resolved);
+      }
     }
   }
 

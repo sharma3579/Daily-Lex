@@ -119,8 +119,8 @@ test('LocalStorageRepository recovers gracefully from corrupted JSON and resets 
   assert.equal(reset.level, 1);
   assert.deepEqual(reset.ownedThemes, ['midnight']);
   assert.equal(reset.activeTheme, 'midnight');
-  assert.deepEqual(reset.ownedAvatars, ['headset', 'cyber']);
-  assert.equal(reset.activeAvatar, 'headset');
+  assert.deepEqual(reset.ownedAvatars, ['headset_boy', 'headset_girl']);
+  assert.equal(reset.activeAvatar, 'headset_boy');
   assert.equal(reset.streakFreezes, 0);
 });
 
@@ -132,8 +132,8 @@ test('LocalStorageRepository persists and migrates Store items, active theme, ac
       coins: 920,
       ownedThemes: ['midnight', 'neon'],
       activeTheme: 'neon',
-      ownedAvatars: ['headset', 'cyber', 'owl'],
-      activeAvatar: 'owl',
+      ownedAvatars: ['headset_boy', 'headset_girl', 'cyber_girl'],
+      activeAvatar: 'cyber_girl',
       streakFreezes: 2,
       lastStreakFreezeDateKey: '2026-12-04',
     })
@@ -144,8 +144,8 @@ test('LocalStorageRepository persists and migrates Store items, active theme, ac
   assert.equal(restored.coins, 920);
   assert.deepEqual(restored.ownedThemes, ['midnight', 'neon']);
   assert.equal(restored.activeTheme, 'neon');
-  assert.deepEqual(restored.ownedAvatars, ['headset', 'cyber', 'owl']);
-  assert.equal(restored.activeAvatar, 'owl');
+  assert.deepEqual(restored.ownedAvatars, ['headset_boy', 'headset_girl', 'cyber_girl']);
+  assert.equal(restored.activeAvatar, 'cyber_girl');
   assert.equal(restored.streakFreezes, 2);
   assert.equal(restored.lastStreakFreezeDateKey, '2026-12-04');
 
@@ -161,8 +161,34 @@ test('LocalStorageRepository persists and migrates Store items, active theme, ac
   const migrated = repo.loadProfileSync();
   assert.deepEqual(migrated.ownedThemes, ['midnight']);
   assert.equal(migrated.activeTheme, 'midnight');
-  assert.deepEqual(migrated.ownedAvatars, ['headset', 'cyber']);
-  assert.equal(migrated.activeAvatar, 'headset');
+  assert.deepEqual(migrated.ownedAvatars, ['headset_boy', 'headset_girl']);
+  assert.equal(migrated.activeAvatar, 'headset_boy');
+
+  // Legacy 'headset', 'gamer', and 'cyber' map cleanly to new IDs; Star-locked 'owl' is excluded
+  storage.setItem(
+    STORAGE_KEYS.PROFILE,
+    JSON.stringify({
+      coins: 150,
+      ownedAvatars: ['headset', 'gamer', 'cyber', 'owl'],
+      activeAvatar: 'cyber',
+    })
+  );
+  const legacyMapped = repo.loadProfileSync();
+  assert.deepEqual(legacyMapped.ownedAvatars, ['headset_boy', 'headset_girl', 'cyber_boy']);
+  assert.equal(legacyMapped.activeAvatar, 'cyber_boy');
+
+  // Star-locked activeAvatar 'owl' falls back safely to 'headset_boy'
+  storage.setItem(
+    STORAGE_KEYS.PROFILE,
+    JSON.stringify({
+      coins: 150,
+      ownedAvatars: ['headset', 'owl'],
+      activeAvatar: 'owl',
+    })
+  );
+  const starFallback = repo.loadProfileSync();
+  assert.deepEqual(starFallback.ownedAvatars, ['headset_boy', 'headset_girl']);
+  assert.equal(starFallback.activeAvatar, 'headset_boy');
 });
 
 test('LocalStorageRepository rejects daily sessions and history entries missing a valid positive puzzleNumber', () => {

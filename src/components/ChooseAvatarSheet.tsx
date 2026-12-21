@@ -17,7 +17,12 @@ export interface ChooseAvatarSheetProps {
 export function getOwnedAvatarCatalog(
   ownedAvatars: readonly AvatarId[]
 ): AvatarDefinition[] {
-  return AVATAR_CATALOG.filter((avatar) => ownedAvatars.includes(avatar.id));
+  return AVATAR_CATALOG.filter(
+    (avatar) =>
+      !avatar.starsLocked &&
+      avatar.currency !== 'stars' &&
+      ownedAvatars.includes(avatar.id)
+  );
 }
 
 export function ChooseAvatarSheet({

@@ -1,26 +1,36 @@
 import React from 'react';
 import { AvatarId } from '../game/lexEngine';
-import headsetImg from '../assets/images/avatar_headset_1796479550860.jpg';
-import cyberImg from '../assets/images/avatar_cyber_1796479551079.jpg';
-import owlImg from '../assets/images/avatar_owl_1796479550878.jpg';
-import astronautImg from '../assets/images/avatar_astronaut_1796479551226.jpg';
+import { resolveAvatarId } from '../game/storeCatalog';
+import headsetBoyImg from '../assets/images/avatar_headset_boy.jpg';
+import headsetGirlImg from '../assets/images/avatar_headset_girl.jpg';
+import cyberGirlImg from '../assets/images/avatar_cyber_girl.jpg';
+import cyberBoyImg from '../assets/images/avatar_cyber_boy.jpg';
+import astronautImg from '../assets/images/avatar_astronaut.jpg';
+import owlImg from '../assets/images/avatar_owl.jpg';
+import dragonKnightImg from '../assets/images/avatar_dragon_knight.jpg';
 
 const AVATAR_IMAGE_MAP: Record<AvatarId, string> = {
-  headset: headsetImg,
-  cyber: cyberImg,
-  owl: owlImg,
+  headset_boy: headsetBoyImg,
+  headset_girl: headsetGirlImg,
+  cyber_girl: cyberGirlImg,
+  cyber_boy: cyberBoyImg,
   astronaut: astronautImg,
+  owl: owlImg,
+  dragon_knight: dragonKnightImg,
 };
 
 const AVATAR_LABEL_MAP: Record<AvatarId, string> = {
-  headset: 'Headset avatar',
-  cyber: 'Cyber avatar',
-  owl: 'Owl avatar',
+  headset_boy: 'Headset Boy avatar',
+  headset_girl: 'Headset Girl avatar',
+  cyber_girl: 'Cyber Girl avatar',
+  cyber_boy: 'Cyber Boy avatar',
   astronaut: 'Astronaut avatar',
+  owl: 'Owl avatar',
+  dragon_knight: 'Dragon Knight avatar',
 };
 
 interface PlayerAvatarProps {
-  avatarId: AvatarId;
+  avatarId: AvatarId | string;
   className?: string;
   alt?: string;
 }
@@ -30,8 +40,9 @@ export function PlayerAvatar({
   className = 'w-9 h-9 rounded-full object-cover',
   alt,
 }: PlayerAvatarProps) {
-  const src = AVATAR_IMAGE_MAP[avatarId] ?? AVATAR_IMAGE_MAP.headset;
-  const label = alt ?? AVATAR_LABEL_MAP[avatarId] ?? 'Player avatar';
+  const resolvedId = resolveAvatarId(avatarId);
+  const src = AVATAR_IMAGE_MAP[resolvedId] ?? AVATAR_IMAGE_MAP.headset_boy;
+  const label = alt ?? AVATAR_LABEL_MAP[resolvedId] ?? 'Headset Boy avatar';
 
   return (
     <img

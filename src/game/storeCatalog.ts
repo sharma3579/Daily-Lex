@@ -301,14 +301,90 @@ export interface AvatarDefinition {
   name: string;
   price: number;
   freeByDefault: boolean;
+  currency?: 'coins' | 'stars';
+  starsPrice?: number;
+  starsLocked?: boolean;
 }
 
+export const DEFAULT_AVATAR_ID: AvatarId = 'headset_boy';
+export const FREE_STARTER_AVATAR_IDS: readonly AvatarId[] = ['headset_boy', 'headset_girl'];
+
+const LEGACY_AVATAR_ALIASES: Readonly<Record<string, AvatarId>> = {
+  headset: 'headset_boy',
+  gamer: 'headset_girl',
+  cyber: 'cyber_boy',
+};
+
 export const AVATAR_CATALOG: readonly AvatarDefinition[] = [
-  { id: 'headset', name: 'Headset', price: COIN_ECONOMY_CONFIG.store.avatarPrices.headset, freeByDefault: true },
-  { id: 'cyber', name: 'Cyber', price: COIN_ECONOMY_CONFIG.store.avatarPrices.cyber, freeByDefault: true },
-  { id: 'owl', name: 'Owl', price: COIN_ECONOMY_CONFIG.store.avatarPrices.owl, freeByDefault: false },
-  { id: 'astronaut', name: 'Astronaut', price: COIN_ECONOMY_CONFIG.store.avatarPrices.astronaut, freeByDefault: false },
+  {
+    id: 'headset_boy',
+    name: 'Headset Boy',
+    price: COIN_ECONOMY_CONFIG.store.avatarPrices.headset_boy,
+    freeByDefault: true,
+    currency: 'coins',
+  },
+  {
+    id: 'headset_girl',
+    name: 'Headset Girl',
+    price: COIN_ECONOMY_CONFIG.store.avatarPrices.headset_girl,
+    freeByDefault: true,
+    currency: 'coins',
+  },
+  {
+    id: 'cyber_girl',
+    name: 'Cyber Girl',
+    price: COIN_ECONOMY_CONFIG.store.avatarPrices.cyber_girl,
+    freeByDefault: false,
+    currency: 'coins',
+  },
+  {
+    id: 'cyber_boy',
+    name: 'Cyber Boy',
+    price: COIN_ECONOMY_CONFIG.store.avatarPrices.cyber_boy,
+    freeByDefault: false,
+    currency: 'coins',
+  },
+  {
+    id: 'astronaut',
+    name: 'Astronaut',
+    price: COIN_ECONOMY_CONFIG.store.avatarPrices.astronaut,
+    freeByDefault: false,
+    currency: 'coins',
+  },
+  {
+    id: 'owl',
+    name: 'Owl',
+    price: COIN_ECONOMY_CONFIG.store.avatarPrices.owl,
+    freeByDefault: false,
+    currency: 'stars',
+    starsPrice: COIN_ECONOMY_CONFIG.store.avatarStarsPrices.owl,
+    starsLocked: true,
+  },
+  {
+    id: 'dragon_knight',
+    name: 'Dragon Knight',
+    price: COIN_ECONOMY_CONFIG.store.avatarPrices.dragon_knight,
+    freeByDefault: false,
+    currency: 'stars',
+    starsPrice: COIN_ECONOMY_CONFIG.store.avatarStarsPrices.dragon_knight,
+    starsLocked: true,
+  },
 ];
+
+export function resolveAvatarId(raw: string | null | undefined): AvatarId {
+  if (!raw || typeof raw !== 'string') return DEFAULT_AVATAR_ID;
+  const trimmed = raw.trim();
+  if (trimmed in LEGACY_AVATAR_ALIASES) {
+    return LEGACY_AVATAR_ALIASES[trimmed];
+  }
+  const match = AVATAR_CATALOG.find((a) => a.id === trimmed);
+  return match ? match.id : DEFAULT_AVATAR_ID;
+}
+
+export function isStarsLockedAvatar(id: AvatarId): boolean {
+  const def = getAvatarDefinition(id);
+  return Boolean(def?.starsLocked || def?.currency === 'stars');
+}
 
 export function getThemeDefinition(id: BoardThemeId): BoardThemeDefinition | undefined {
   return BOARD_THEMES.find((t) => t.id === id);

@@ -126,6 +126,9 @@ function classifyPurchaseError(err: unknown): StorePurchaseError | null {
   if (msg.includes('already_owned')) {
     return 'already_owned';
   }
+  if (msg.includes('stars_only') || msg.includes('telegram stars')) {
+    return 'stars_only';
+  }
   if (msg.includes('not_found') || msg.includes('invalid item')) {
     return 'not_found';
   }
@@ -138,6 +141,8 @@ function isBusinessValidationError(err: unknown): boolean {
     msg.includes('insufficient_coins') ||
     msg.includes('not enough coins') ||
     msg.includes('already_owned') ||
+    msg.includes('stars_only') ||
+    msg.includes('telegram stars') ||
     msg.includes('already completed') ||
     msg.includes('no hints left') ||
     msg.includes('only 1 letter left') ||
@@ -1583,6 +1588,7 @@ export function useDailyLexState() {
           if (
             classified === 'insufficient_coins' ||
             classified === 'already_owned' ||
+            classified === 'stars_only' ||
             classified === 'not_found'
           ) {
             return { success: false, error: classified };

@@ -11,7 +11,13 @@ import {
 } from '../../game/lexEngine';
 import type { CoinTransactionRecord } from '../../game/coinWallet';
 import { MAX_COIN_HISTORY_ENTRIES } from '../../game/coinWallet';
-import { AVATAR_CATALOG, BOARD_THEMES } from '../../game/storeCatalog';
+import {
+  BOARD_THEMES,
+  DEFAULT_AVATAR_ID,
+  FREE_STARTER_AVATAR_IDS,
+  isStarsLockedAvatar,
+  resolveAvatarId,
+} from '../../game/storeCatalog';
 import {
   GuessDistribution,
   PersistedPuzzleSession,
@@ -106,7 +112,6 @@ function normalizeHistoryEntry(raw: unknown): PuzzleHistoryEntry | null {
 }
 
 const VALID_THEME_IDS = new Set<string>(BOARD_THEMES.map((t) => t.id));
-const VALID_AVATAR_IDS = new Set<string>(AVATAR_CATALOG.map((a) => a.id));
 
 function normalizeOwnedThemes(raw: unknown): BoardThemeId[] {
   const set = new Set<BoardThemeId>(['midnight']);
@@ -121,11 +126,14 @@ function normalizeOwnedThemes(raw: unknown): BoardThemeId[] {
 }
 
 function normalizeOwnedAvatars(raw: unknown): AvatarId[] {
-  const set = new Set<AvatarId>(['headset', 'cyber']);
+  const set = new Set<AvatarId>(FREE_STARTER_AVATAR_IDS);
   if (Array.isArray(raw)) {
     for (const item of raw) {
-      if (typeof item === 'string' && VALID_AVATAR_IDS.has(item)) {
-        set.add(item as AvatarId);
+      if (typeof item === 'string') {
+        const resolved = resolveAvatarId(item);
+        if (!isStarsLockedAvatar(resolved)) {
+          set.add(resolved);
+        }
       }
     }
   }
@@ -222,11 +230,15 @@ export function migrateProfileRecord(raw: unknown): UserStatsRecord {
       : 'midnight';
 
   const ownedAvatars = normalizeOwnedAvatars(parsed.ownedAvatars);
+  const resolvedActiveAvatar =
+    typeof parsed.activeAvatar === 'string'
+      ? resolveAvatarId(parsed.activeAvatar)
+      : DEFAULT_AVATAR_ID;
   const activeAvatar: AvatarId =
-    typeof parsed.activeAvatar === 'string' &&
-    ownedAvatars.includes(parsed.activeAvatar as AvatarId)
-      ? (parsed.activeAvatar as AvatarId)
-      : 'headset';
+    !isStarsLockedAvatar(resolvedActiveAvatar) &&
+    ownedAvatars.includes(resolvedActiveAvatar)
+      ? resolvedActiveAvatar
+      : DEFAULT_AVATAR_ID;
 
   return {
     schemaVersion: STORAGE_SCHEMA_VERSION,

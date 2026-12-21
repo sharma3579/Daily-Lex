@@ -16,6 +16,7 @@ import {
 } from './statsManager';
 import { createDefaultStatsRecord } from '../services/storage/localStorageRepository';
 import type { UserStatsRecord } from '../services/storage/types';
+import { AVATAR_CATALOG, resolveAvatarId } from './storeCatalog';
 
 test('computeWinRate handles zero games and rounding accurately', () => {
   assert.equal(computeWinRate(0, 0), 0);
@@ -268,25 +269,86 @@ test('Store theme purchase checks balance, unlocks, and equips selected theme', 
   assert.equal(blockedEquip.nextProfile.activeTheme, 'midnight');
 });
 
-test('Store avatar purchase unlocks and equips active avatar', () => {
+test('Store avatar catalog order, names, coin & Stars prices, Star-lock rejection, and legacy ID resolution', () => {
+  assert.deepEqual(
+    AVATAR_CATALOG.map((item) => ({
+      id: item.id,
+      name: item.name,
+      price: item.price,
+      freeByDefault: item.freeByDefault,
+      currency: item.currency,
+      starsPrice: item.starsPrice ?? null,
+      starsLocked: Boolean(item.starsLocked),
+    })),
+    [
+      { id: 'headset_boy', name: 'Headset Boy', price: 0, freeByDefault: true, currency: 'coins', starsPrice: null, starsLocked: false },
+      { id: 'headset_girl', name: 'Headset Girl', price: 0, freeByDefault: true, currency: 'coins', starsPrice: null, starsLocked: false },
+      { id: 'cyber_girl', name: 'Cyber Girl', price: 300, freeByDefault: false, currency: 'coins', starsPrice: null, starsLocked: false },
+      { id: 'cyber_boy', name: 'Cyber Boy', price: 300, freeByDefault: false, currency: 'coins', starsPrice: null, starsLocked: false },
+      { id: 'astronaut', name: 'Astronaut', price: 500, freeByDefault: false, currency: 'coins', starsPrice: null, starsLocked: false },
+      { id: 'owl', name: 'Owl', price: 0, freeByDefault: false, currency: 'stars', starsPrice: 20, starsLocked: true },
+      { id: 'dragon_knight', name: 'Dragon Knight', price: 0, freeByDefault: false, currency: 'stars', starsPrice: 50, starsLocked: true },
+    ]
+  );
+
+  // Legacy alias mapping and unknown fallback
+  assert.equal(resolveAvatarId('headset'), 'headset_boy');
+  assert.equal(resolveAvatarId('gamer'), 'headset_girl');
+  assert.equal(resolveAvatarId('cyber'), 'cyber_boy');
+  assert.equal(resolveAvatarId('owl'), 'owl');
+  assert.equal(resolveAvatarId('dragon_knight'), 'dragon_knight');
+  assert.equal(resolveAvatarId('does_not_exist'), 'headset_boy');
+  assert.equal(resolveAvatarId(null), 'headset_boy');
+
   const starter = createDefaultStatsRecord();
-  const switchFree = selectAvatar(starter, 'cyber');
+  assert.deepEqual(starter.ownedAvatars, ['headset_boy', 'headset_girl']);
+  assert.equal(starter.activeAvatar, 'headset_boy');
+
+  const switchFree = selectAvatar(starter, 'headset_girl');
   assert.equal(switchFree.success, true);
-  assert.equal(switchFree.nextProfile.activeAvatar, 'cyber');
+  assert.equal(switchFree.nextProfile.activeAvatar, 'headset_girl');
 
-  const tooPoor = buyAvatar(switchFree.nextProfile, 'owl');
-  assert.equal(tooPoor.success, false);
-  assert.equal(tooPoor.error, 'insufficient_coins');
+  // Coin purchases: cyber_girl (300), cyber_boy (300), astronaut (500)
+  const cyberGirlTooPoor = buyAvatar({ ...starter, coins: 299 }, 'cyber_girl');
+  assert.equal(cyberGirlTooPoor.success, false);
+  assert.equal(cyberGirlTooPoor.error, 'insufficient_coins');
 
-  const rich = { ...switchFree.nextProfile, coins: 350 };
-  const boughtOwl = buyAvatar(rich, 'owl');
-  assert.equal(boughtOwl.success, true);
-  assert.equal(boughtOwl.nextProfile.coins, 50);
-  assert.equal(boughtOwl.nextProfile.ownedAvatars.includes('owl'), true);
+  const boughtCyberGirl = buyAvatar({ ...starter, coins: 350 }, 'cyber_girl');
+  assert.equal(boughtCyberGirl.success, true);
+  assert.equal(boughtCyberGirl.nextProfile.coins, 50);
+  assert.equal(boughtCyberGirl.nextProfile.ownedAvatars.includes('cyber_girl'), true);
 
-  const equippedOwl = selectAvatar(boughtOwl.nextProfile, 'owl');
-  assert.equal(equippedOwl.success, true);
-  assert.equal(equippedOwl.nextProfile.activeAvatar, 'owl');
+  const equippedCyberGirl = selectAvatar(boughtCyberGirl.nextProfile, 'cyber_girl');
+  assert.equal(equippedCyberGirl.success, true);
+  assert.equal(equippedCyberGirl.nextProfile.activeAvatar, 'cyber_girl');
+
+  const boughtCyberBoy = buyAvatar({ ...starter, coins: 300 }, 'cyber_boy');
+  assert.equal(boughtCyberBoy.success, true);
+  assert.equal(boughtCyberBoy.nextProfile.coins, 0);
+  assert.equal(boughtCyberBoy.nextProfile.ownedAvatars.includes('cyber_boy'), true);
+
+  const astroTooPoor = buyAvatar({ ...starter, coins: 499 }, 'astronaut');
+  assert.equal(astroTooPoor.success, false);
+  assert.equal(astroTooPoor.error, 'insufficient_coins');
+
+  const boughtAstro = buyAvatar({ ...starter, coins: 600 }, 'astronaut');
+  assert.equal(boughtAstro.success, true);
+  assert.equal(boughtAstro.nextProfile.coins, 100);
+  assert.equal(boughtAstro.nextProfile.ownedAvatars.includes('astronaut'), true);
+
+  // Star-locked avatars cannot be bought with coins or equipped
+  const buyOwl = buyAvatar({ ...starter, coins: 9999 }, 'owl');
+  assert.equal(buyOwl.success, false);
+  assert.equal(buyOwl.error, 'stars_only');
+  assert.equal(buyOwl.nextProfile.coins, 9999);
+
+  const buyDragon = buyAvatar({ ...starter, coins: 9999 }, 'dragon_knight');
+  assert.equal(buyDragon.success, false);
+  assert.equal(buyDragon.error, 'stars_only');
+  assert.equal(buyDragon.nextProfile.coins, 9999);
+
+  assert.equal(selectAvatar({ ...starter, ownedAvatars: [...starter.ownedAvatars, 'owl'] }, 'owl').success, false);
+  assert.equal(selectAvatar({ ...starter, ownedAvatars: [...starter.ownedAvatars, 'dragon_knight'] }, 'dragon_knight').success, false);
 });
 
 test('Streak Freeze protects only 1 missed day and resets streak if 2+ consecutive days are missed regardless of freezes owned', () => {

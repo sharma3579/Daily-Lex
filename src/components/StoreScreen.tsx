@@ -5,6 +5,7 @@ import {
   Lock,
   Settings,
   Snowflake,
+  Star,
   Store,
   Trophy,
   X,
@@ -473,8 +474,9 @@ export function StoreScreen({
             </h2>
             <div className="grid grid-cols-4 gap-2">
               {AVATAR_CATALOG.map((avatar) => {
-                const isOwned = profile.ownedAvatars.includes(avatar.id);
-                const isActive = profile.activeAvatar === avatar.id;
+                const isStarsLocked = Boolean(avatar.starsLocked || avatar.currency === 'stars');
+                const isOwned = !isStarsLocked && profile.ownedAvatars.includes(avatar.id);
+                const isActive = !isStarsLocked && profile.activeAvatar === avatar.id;
 
                 return (
                   <button
@@ -483,13 +485,19 @@ export function StoreScreen({
                     data-testid={`avatar-card-${avatar.id}`}
                     aria-pressed={isActive}
                     aria-label={
-                      isActive
+                      isStarsLocked
+                        ? `Locked ${avatar.name} avatar, ${avatar.starsPrice ?? 0} Stars, coming soon`
+                        : isActive
                         ? `${avatar.name} avatar, Active`
                         : isOwned
                         ? `${avatar.name} avatar, ${avatar.freeByDefault ? 'Free' : 'Owned'}`
                         : `Locked ${avatar.name} avatar, ${avatar.price} coins`
                     }
                     onClick={async () => {
+                      if (isStarsLocked) {
+                        showNotice('Coming soon with Telegram Stars.');
+                        return;
+                      }
                       if (isOwned) {
                         const equipped = await onEquipAvatar(avatar.id);
                         if (equipped) {
@@ -535,7 +543,18 @@ export function StoreScreen({
                         </span>
                       )}
                     </div>
-                    {isActive ? (
+                    {isStarsLocked ? (
+                      <span
+                        data-testid={`avatar-stars-badge-${avatar.id}`}
+                        className="inline-flex items-center gap-1 font-home-mono text-[12px] leading-[16px] font-semibold text-[#FFB95F] tabular-nums"
+                      >
+                        <Star
+                          className="w-3.5 h-3.5 fill-[#FFB95F] text-[#FFB95F] shrink-0"
+                          aria-hidden="true"
+                        />
+                        <span>{avatar.starsPrice}</span>
+                      </span>
+                    ) : isActive ? (
                       <span className="font-home-mono text-[12px] leading-[16px] font-semibold text-[#4EDEA3]">
                         Active
                       </span>

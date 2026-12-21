@@ -1,5 +1,5 @@
 import { AvatarId } from '../../game/lexEngine';
-import { AVATAR_CATALOG } from '../../game/storeCatalog';
+import { resolveAvatarId } from '../../game/storeCatalog';
 import { buildPreviewLeaderboardEntries, isPreviewModeActive } from '../preview/previewMode';
 import { getSupabaseClient, isSupabaseConfigured } from '../supabase/client';
 
@@ -34,13 +34,8 @@ export interface RemoteLeaderboardRow {
   finished_at: string;
 }
 
-const VALID_AVATAR_IDS = new Set<AvatarId>(AVATAR_CATALOG.map((a) => a.id));
-
 function normalizeAvatarId(raw: string | null | undefined): AvatarId {
-  if (raw && VALID_AVATAR_IDS.has(raw as AvatarId)) {
-    return raw as AvatarId;
-  }
-  return 'headset';
+  return resolveAvatarId(raw);
 }
 
 /**

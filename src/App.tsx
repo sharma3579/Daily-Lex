@@ -26,7 +26,7 @@ import {
   removeLetterFromSlots,
   resolveRoundState,
 } from './game/lexEngine';
-import { getBoardTheme } from './game/storeCatalog';
+import { getBoardTheme, isStarsLockedAvatar } from './game/storeCatalog';
 import { useDailyLexState } from './hooks/useDailyLexState';
 import { soundEngine } from './game/sound';
 import {
@@ -445,7 +445,7 @@ export default function App() {
         notifyPreviewBlocked();
         return false;
       }
-      if (!profile.ownedAvatars.includes(avatarId)) {
+      if (isStarsLockedAvatar(avatarId) || !profile.ownedAvatars.includes(avatarId)) {
         return false;
       }
       void equipAvatar(avatarId).then((equipped) => {

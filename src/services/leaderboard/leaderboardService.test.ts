@@ -12,7 +12,7 @@ test('sortLeaderboardEntries follows strict 4-tier ranking rules and places fail
       id: '1',
       userId: 'user-slow',
       username: 'slow_player',
-      avatarId: 'headset',
+      avatarId: 'headset_boy',
       dateKey: '2026-12-06',
       puzzleNumber: 343,
       won: true,
@@ -38,7 +38,7 @@ test('sortLeaderboardEntries follows strict 4-tier ranking rules and places fail
       id: '3',
       userId: 'user-equal-time-hint',
       username: 'hint_user',
-      avatarId: 'cyber',
+      avatarId: 'headset_girl',
       dateKey: '2026-12-06',
       puzzleNumber: 343,
       won: true,
@@ -77,7 +77,7 @@ test('sortLeaderboardEntries follows strict 4-tier ranking rules and places fail
       id: '6',
       userId: 'user-equal-time-hints-fewer-guesses',
       username: 'fewer_guesses',
-      avatarId: 'cyber',
+      avatarId: 'cyber_boy',
       dateKey: '2026-12-06',
       puzzleNumber: 343,
       won: true,
@@ -90,7 +90,7 @@ test('sortLeaderboardEntries follows strict 4-tier ranking rules and places fail
       id: '7',
       userId: 'user-failed-early',
       username: 'failed_early',
-      avatarId: 'headset',
+      avatarId: 'headset_boy',
       dateKey: '2026-12-06',
       puzzleNumber: 343,
       won: false,
@@ -163,19 +163,33 @@ test('mapRemoteLeaderboardRows maps Supabase leaderboard rows without exposing t
         solved: false,
         finished_at: '2026-12-07T09:15:00Z',
       },
+      {
+        is_current_player: false,
+        display_name: 'LegacyPlayer',
+        avatar: 'cyber',
+        rank: 2,
+        time_taken_seconds: 55,
+        hints_used: 0,
+        guesses_used: 4,
+        solved: true,
+        finished_at: '2026-12-07T09:20:00Z',
+      },
     ],
     '2026-12-07',
     344
   );
 
-  assert.equal(ranked.length, 2);
+  assert.equal(ranked.length, 3);
   assert.equal(ranked[0].isCurrentPlayer, true);
   assert.equal(ranked[0].username, '@alex_lex');
   assert.equal(ranked[0].avatarId, 'owl');
   assert.equal(ranked[0].rank, 1);
 
   assert.equal(ranked[1].isCurrentPlayer, false);
-  assert.equal(ranked[1].avatarId, 'headset');
+  assert.equal(ranked[1].avatarId, 'headset_boy');
   assert.equal(ranked[1].rank, null);
   assert.equal(ranked[1].won, false);
+
+  assert.equal(ranked[2].username, 'LegacyPlayer');
+  assert.equal(ranked[2].avatarId, 'cyber_boy');
 });
