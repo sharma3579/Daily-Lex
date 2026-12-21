@@ -173,16 +173,16 @@ export function TitleScreen({
     day: DailyRewardDay;
     coinsAwarded: number;
     doubled: boolean;
-  }): Promise<boolean> => {
+  }): Promise<{ claimed: boolean; coinsAwarded: number }> => {
     const result = await onClaimDailyReward(options.coinsAwarded, options.doubled);
     if (result.blockedByPreview) {
       setShowDailyRewardModal(false);
-      return false;
+      return { claimed: false, coinsAwarded: 0 };
     }
     if (!result.claimed) {
       showHomeNotice('Daily reward already claimed today');
       setShowDailyRewardModal(false);
-      return false;
+      return { claimed: false, coinsAwarded: 0 };
     }
     const nextRecord: DailyRewardCycleRecord = {
       lastClaimDateKey: activeDateKey,
@@ -190,12 +190,13 @@ export function TitleScreen({
     };
     saveDailyRewardCycleRecord(nextRecord, playerId);
     setCycleRecord(nextRecord);
+    const actualCoinsAwarded = result.coinsAwarded;
     setPendingNoticeAfterClose(
-      options.doubled
-        ? `+${result.coinsAwarded} coins claimed (2x bonus)!`
-        : `+${result.coinsAwarded} coins claimed!`
+      actualCoinsAwarded > rewardCycle.dayCoins
+        ? `+${actualCoinsAwarded} coins claimed (2x bonus)!`
+        : `+${actualCoinsAwarded} coins claimed!`
     );
-    return true;
+    return { claimed: true, coinsAwarded: actualCoinsAwarded };
   };
 
   const handleDailyRewardCompleteClose = () => {

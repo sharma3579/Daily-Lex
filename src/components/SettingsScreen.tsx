@@ -291,11 +291,46 @@ export function SettingsScreen({
 
               <button
                 type="button"
-                data-testid="settings-telegram-channel-row"
+                data-testid="settings-telegram-answers-channel-row"
                 onClick={() => {
                   telegramHaptics.tap();
                   const targetUrl =
-                    SETTINGS_LINKS_CONFIG.telegramChannelUrl || 'https://t.me/dailylexofficial';
+                    SETTINGS_LINKS_CONFIG.telegramAnswersChannelUrl || 'https://t.me/dailylexanswer';
+                  openTelegramLinkOrWindow(targetUrl);
+                }}
+                className="w-full flex items-center justify-between gap-3 px-4 py-3 min-h-[56px] hover:bg-[#222A3D]/60 active:bg-[#222A3D]/90 active:scale-[0.98] transition-all duration-150 ease-out cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3]"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <svg
+                    className="w-5 h-5 text-[#4EDEA3] shrink-0"
+                    viewBox="0 0 24 24"
+                    fill="currentColor"
+                    aria-hidden="true"
+                  >
+                    <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8c-.15 1.58-.8 5.42-1.13 7.19-.14.75-.42 1-.68 1.03-.58.05-1.02-.38-1.58-.75-.88-.58-1.38-.94-2.23-1.5-.99-.65-.35-1.01.22-1.59.15-.15 2.71-2.48 2.76-2.69.01-.03.01-.14-.07-.2-.08-.06-.19-.04-.27-.02-.12.02-1.96 1.25-5.54 3.66-.52.36-1 .53-1.42.52-.47-.01-1.37-.26-2.03-.48-.82-.27-1.47-.42-1.42-.88.03-.24.37-.48 1.02-.73 3.99-1.74 6.65-2.89 7.99-3.44 3.81-1.58 4.6-1.85 5.12-1.86.11 0 .37.03.54.17.14.12.18.28.2.45-.01.07-.01.14-.02.21z" />
+                  </svg>
+                  <div className="flex flex-col text-left min-w-0">
+                    <span className="font-home-body text-[14px] leading-[20px] font-medium text-[#EEF0FF]">
+                      Join Answers channel
+                    </span>
+                    <span className="font-home-body text-[12px] leading-[16px] font-medium text-[#A3ABC4]">
+                      Daily Lex Answer
+                    </span>
+                  </div>
+                </div>
+                <ExternalLink
+                  className="w-[18px] h-[18px] text-[#A3ABC4] shrink-0"
+                  aria-hidden="true"
+                />
+              </button>
+
+              <button
+                type="button"
+                data-testid="settings-telegram-official-channel-row"
+                onClick={() => {
+                  telegramHaptics.tap();
+                  const targetUrl =
+                    SETTINGS_LINKS_CONFIG.telegramOfficialChannelUrl || 'https://t.me/dailylexofficial';
                   openTelegramLinkOrWindow(targetUrl);
                 }}
                 className="w-full flex items-center justify-between gap-3 px-4 py-3 min-h-[56px] hover:bg-[#222A3D]/60 active:bg-[#222A3D]/90 active:scale-[0.98] rounded-b-[12px] transition-all duration-150 ease-out cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3]"
@@ -311,10 +346,10 @@ export function SettingsScreen({
                   </svg>
                   <div className="flex flex-col text-left min-w-0">
                     <span className="font-home-body text-[14px] leading-[20px] font-medium text-[#EEF0FF]">
-                      Join our Telegram channel
+                      Join Official channel
                     </span>
                     <span className="font-home-body text-[12px] leading-[16px] font-medium text-[#A3ABC4]">
-                      Daily answers posted here
+                      Daily Lex Official
                     </span>
                   </div>
                 </div>

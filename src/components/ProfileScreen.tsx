@@ -1,9 +1,8 @@
-import React, { useState } from 'react';
+import React from 'react';
 import {
   ArrowLeft,
   CheckCircle2,
   ChevronRight,
-  Edit3,
   Flame,
   Grid3X3,
   History,
@@ -12,11 +11,10 @@ import {
   Trophy,
   XCircle,
 } from 'lucide-react';
-import { AvatarId, PlayerProfile, getLevelInfo } from '../game/lexEngine';
+import { PlayerProfile, getLevelInfo } from '../game/lexEngine';
 import { computeWinRate } from '../game/statsManager';
 import type { GuessDistribution } from '../services/storage/types';
 import { telegramHaptics } from '../services/telegram/telegramApp';
-import { ChooseAvatarSheet } from './ChooseAvatarSheet';
 import { CoinIcon } from './CoinIcon';
 import { PlayerAvatar } from './PlayerAvatar';
 import { RankBadge } from './RankBadge';
@@ -26,8 +24,7 @@ interface ProfileScreenProps {
   playerName?: string | null;
   onBack: () => void;
   onOpenLeaderboard: () => void;
-  onEquipAvatar: (avatarId: AvatarId) => boolean;
-  onOpenStore: () => void;
+  onOpenStore?: () => void;
   onOpenRanks?: () => void;
 }
 
@@ -48,12 +45,9 @@ export function ProfileScreen({
   playerName,
   onBack,
   onOpenLeaderboard,
-  onEquipAvatar,
-  onOpenStore,
   onOpenRanks,
 }: ProfileScreenProps) {
   const levelInfo = getLevelInfo(profile.xp);
-  const [showAvatarPicker, setShowAvatarPicker] = useState(false);
 
   // User display name from Telegram (@username if present, else firstName, else Player)
   const displayName = playerName?.trim() ? playerName.trim() : 'Player';
@@ -188,19 +182,6 @@ export function ProfileScreen({
                 </div>
               </div>
 
-              {/* Edit Avatar Button */}
-              <button
-                type="button"
-                data-testid="profile-edit-avatar-btn"
-                onClick={() => {
-                  telegramHaptics.tap();
-                  setShowAvatarPicker(true);
-                }}
-                className="inline-flex items-center gap-1 min-h-[44px] px-3 py-2 rounded-lg bg-[#222A3D] border border-[#283044] text-[#EEF0FF] font-home-body text-[12px] font-semibold hover:bg-[#31394D] active:scale-95 transition-transform duration-150 cursor-pointer shrink-0"
-              >
-                <Edit3 className="w-4 h-4 text-[#4EDEA3]" aria-hidden="true" />
-                <span>Edit Avatar</span>
-              </button>
             </div>
 
             {/* Level XP Progress Bar */}
@@ -500,16 +481,6 @@ export function ProfileScreen({
             </div>
           )}
         </section>
-
-        {/* Shared Choose Avatar Bottom Sheet */}
-        <ChooseAvatarSheet
-          isOpen={showAvatarPicker}
-          ownedAvatars={profile.ownedAvatars}
-          activeAvatar={profile.activeAvatar}
-          onSelectAvatar={onEquipAvatar}
-          onOpenStore={onOpenStore}
-          onClose={() => setShowAvatarPicker(false)}
-        />
       </div>
     </div>
   );

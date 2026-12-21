@@ -386,6 +386,38 @@ export function isStarsLockedAvatar(id: AvatarId): boolean {
   return Boolean(def?.starsLocked || def?.currency === 'stars');
 }
 
+export function sortStoreAvatars(
+  ownedAvatars: readonly AvatarId[]
+): AvatarDefinition[] {
+  const ownedSet = new Set<AvatarId>([...FREE_STARTER_AVATAR_IDS, ...ownedAvatars]);
+  const unownedCoin: AvatarDefinition[] = [];
+  const starLocked: AvatarDefinition[] = [];
+  const owned: AvatarDefinition[] = [];
+
+  for (const avatar of AVATAR_CATALOG) {
+    if (avatar.starsLocked || avatar.currency === 'stars') {
+      starLocked.push(avatar);
+    } else if (ownedSet.has(avatar.id)) {
+      owned.push(avatar);
+    } else {
+      unownedCoin.push(avatar);
+    }
+  }
+
+  return [...unownedCoin, ...starLocked, ...owned];
+}
+
+export function getOwnedAvatarCatalog(
+  ownedAvatars: readonly AvatarId[]
+): AvatarDefinition[] {
+  return AVATAR_CATALOG.filter(
+    (avatar) =>
+      !avatar.starsLocked &&
+      avatar.currency !== 'stars' &&
+      ownedAvatars.includes(avatar.id)
+  );
+}
+
 export function getThemeDefinition(id: BoardThemeId): BoardThemeDefinition | undefined {
   return BOARD_THEMES.find((t) => t.id === id);
 }

@@ -83,8 +83,19 @@ function readViteEnv(name: string): string {
   return typeof raw === 'string' ? raw.trim() : '';
 }
 
+export const DEFAULT_TELEGRAM_ANSWERS_CHANNEL_URL = 'https://t.me/dailylexanswer';
+export const DEFAULT_TELEGRAM_ANSWERS_CHANNEL_HANDLE = '@dailylexanswer';
 export const DEFAULT_TELEGRAM_CHANNEL_URL = 'https://t.me/dailylexofficial';
 export const DEFAULT_TELEGRAM_CHANNEL_HANDLE = '@dailylexofficial';
+
+const configuredAnswersChannelUrl =
+  readViteEnv('VITE_TELEGRAM_ANSWERS_CHANNEL_URL') || DEFAULT_TELEGRAM_ANSWERS_CHANNEL_URL;
+const rawAnswersChannelHandle = readViteEnv('VITE_TELEGRAM_ANSWERS_CHANNEL_HANDLE');
+const configuredAnswersChannelHandle = rawAnswersChannelHandle
+  ? rawAnswersChannelHandle.startsWith('@')
+    ? rawAnswersChannelHandle
+    : `@${rawAnswersChannelHandle}`
+  : DEFAULT_TELEGRAM_ANSWERS_CHANNEL_HANDLE;
 
 const configuredChannelUrl =
   readViteEnv('VITE_TELEGRAM_CHANNEL_URL') || DEFAULT_TELEGRAM_CHANNEL_URL;
@@ -97,6 +108,10 @@ const configuredChannelHandle = rawChannelHandle
 
 export const SETTINGS_LINKS_CONFIG = {
   appVersion: 'DailyLex v1.0',
+  telegramAnswersChannelUrl: configuredAnswersChannelUrl,
+  telegramAnswersChannelHandle: configuredAnswersChannelHandle,
+  telegramOfficialChannelUrl: configuredChannelUrl,
+  telegramOfficialChannelHandle: configuredChannelHandle,
   telegramChannelUrl: configuredChannelUrl,
   telegramChannelHandle: configuredChannelHandle,
   feedbackUrl: readViteEnv('VITE_TELEGRAM_FEEDBACK_URL') || configuredChannelUrl,

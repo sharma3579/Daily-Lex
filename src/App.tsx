@@ -1689,7 +1689,6 @@ export default function App() {
           playerName={currentUsername}
           onBack={() => setGameStatus('title')}
           onOpenLeaderboard={() => setGameStatus('leaderboard')}
-          onEquipAvatar={handleEquipAvatar}
           onOpenStore={() => openStore('profile')}
           onOpenRanks={() => openRanks('profile')}
         />

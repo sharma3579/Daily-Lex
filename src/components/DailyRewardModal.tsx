@@ -16,7 +16,7 @@ interface DailyRewardModalProps {
     day: DailyRewardDay;
     coinsAwarded: number;
     doubled: boolean;
-  }) => Promise<boolean> | boolean;
+  }) => Promise<{ claimed: boolean; coinsAwarded: number }> | { claimed: boolean; coinsAwarded: number };
   onCompleteClose: () => void;
   onDismiss: () => void;
 }
@@ -55,11 +55,13 @@ export function DailyRewardModal({
   const [adNotice, setAdNotice] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [justClaimed, setJustClaimed] = useState(false);
+  const [creditedCoins, setCreditedCoins] = useState<number | null>(null);
   const closeTimerRef = useRef<number | null>(null);
   const mountedRef = useRef(true);
   const adInFlightRef = useRef(false);
 
   const isBusy = isSubmitting || justClaimed || isLoadingAd;
+  const displayedCoins = creditedCoins !== null ? creditedCoins : dayCoins;
 
   useEffect(() => {
     mountedRef.current = true;
@@ -88,20 +90,21 @@ export function DailyRewardModal({
       setIsSubmitting(true);
       try {
         const coinsAwarded = doubled ? doubleCoins : dayCoins;
-        const ok = await onClaim({
+        const result = await onClaim({
           day: activeDay,
           coinsAwarded,
           doubled,
         });
         if (!mountedRef.current) return;
-        if (!ok) {
+        if (!result.claimed) {
           setIsSubmitting(false);
           return;
         }
+        setCreditedCoins(result.coinsAwarded);
         setJustClaimed(true);
         closeTimerRef.current = window.setTimeout(() => {
           onCompleteClose();
-        }, 550);
+        }, 1200);
       } catch {
         if (!mountedRef.current) return;
         setIsSubmitting(false);
@@ -129,20 +132,21 @@ export function DailyRewardModal({
       if (result.status === 'completed') {
         setIsSubmitting(true);
         try {
-          const ok = await onClaim({
+          const claimResult = await onClaim({
             day: activeDay,
             coinsAwarded: doubleCoins,
             doubled: true,
           });
           if (!mountedRef.current) return;
-          if (!ok) {
+          if (!claimResult.claimed) {
             setIsSubmitting(false);
             return;
           }
+          setCreditedCoins(claimResult.coinsAwarded);
           setJustClaimed(true);
           closeTimerRef.current = window.setTimeout(() => {
             onCompleteClose();
-          }, 550);
+          }, 1200);
         } catch {
           if (!mountedRef.current) return;
           setIsSubmitting(false);
@@ -209,12 +213,15 @@ export function DailyRewardModal({
           className="flex flex-col items-center justify-center py-4 px-4 rounded-[14px] bg-[#131B2E]/90 border border-[#283044]"
         >
           <span className="font-home-body text-[12px] leading-[16px] tracking-[0.3px] font-semibold text-[#A3ABC4]">
-            Today&apos;s Reward
+            {justClaimed ? 'Credited' : "Today's Reward"}
           </span>
           <div className="flex items-center gap-2 mt-1">
             <CoinIcon className="w-7 h-7 shrink-0" />
-            <span className="font-home-mono text-[32px] leading-[38px] tracking-[-0.5px] font-extrabold text-[#FFB95F] tabular-nums">
-              +{dayCoins}
+            <span
+              data-testid="daily-reward-amount"
+              className="font-home-mono text-[32px] leading-[38px] tracking-[-0.5px] font-extrabold text-[#FFB95F] tabular-nums"
+            >
+              +{displayedCoins}
             </span>
           </div>
         </div>
@@ -256,7 +263,7 @@ export function DailyRewardModal({
             {justClaimed ? (
               <>
                 <CheckCircle2 className="w-5 h-5" aria-hidden="true" />
-                <span>Claimed</span>
+                <span>Claimed +{displayedCoins}</span>
               </>
             ) : (
               <span>Claim</span>

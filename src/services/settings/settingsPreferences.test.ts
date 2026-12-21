@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   DEFAULT_SETTINGS_PREFERENCES,
+  DEFAULT_TELEGRAM_ANSWERS_CHANNEL_HANDLE,
+  DEFAULT_TELEGRAM_ANSWERS_CHANNEL_URL,
   DEFAULT_TELEGRAM_CHANNEL_HANDLE,
   DEFAULT_TELEGRAM_CHANNEL_URL,
   SETTINGS_LINKS_CONFIG,
@@ -93,9 +95,16 @@ test('resolveTelegramDisplayName prefers username, then firstName, then Player',
   assert.equal(resolveTelegramDisplayName(null), 'Player');
 });
 
-test('SETTINGS_LINKS_CONFIG provides official telegram channel defaults', () => {
+test('SETTINGS_LINKS_CONFIG provides distinct Answers and Official telegram channel defaults', () => {
+  assert.equal(DEFAULT_TELEGRAM_ANSWERS_CHANNEL_URL, 'https://t.me/dailylexanswer');
+  assert.equal(DEFAULT_TELEGRAM_ANSWERS_CHANNEL_HANDLE, '@dailylexanswer');
+  assert.equal(SETTINGS_LINKS_CONFIG.telegramAnswersChannelUrl, 'https://t.me/dailylexanswer');
+  assert.equal(SETTINGS_LINKS_CONFIG.telegramAnswersChannelHandle, '@dailylexanswer');
+
   assert.equal(DEFAULT_TELEGRAM_CHANNEL_URL, 'https://t.me/dailylexofficial');
   assert.equal(DEFAULT_TELEGRAM_CHANNEL_HANDLE, '@dailylexofficial');
+  assert.equal(SETTINGS_LINKS_CONFIG.telegramOfficialChannelUrl, 'https://t.me/dailylexofficial');
+  assert.equal(SETTINGS_LINKS_CONFIG.telegramOfficialChannelHandle, '@dailylexofficial');
   assert.equal(SETTINGS_LINKS_CONFIG.telegramChannelUrl, 'https://t.me/dailylexofficial');
   assert.equal(SETTINGS_LINKS_CONFIG.telegramChannelHandle, '@dailylexofficial');
 });

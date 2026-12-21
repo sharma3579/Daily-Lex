@@ -12,10 +12,11 @@ import {
 } from 'lucide-react';
 import { AvatarId, BoardThemeId, PlayerProfile } from '../game/lexEngine';
 import {
-  AVATAR_CATALOG,
   BOARD_THEMES,
   COIN_PACKS,
+  FREE_STARTER_AVATAR_IDS,
   STREAK_FREEZE_PRICE,
+  sortStoreAvatars,
 } from '../game/storeCatalog';
 import { StorePurchaseError } from '../game/statsManager';
 import { CoinIcon } from './CoinIcon';
@@ -72,7 +73,7 @@ export function StoreScreen({
   onPurchaseTheme,
   onEquipTheme,
   onPurchaseAvatar,
-  onEquipAvatar,
+  onEquipAvatar: _onEquipAvatar,
   onPurchaseStreakFreeze,
   onPurchaseCoinPack: _onPurchaseCoinPack,
   onInsufficientCoins,
@@ -472,76 +473,72 @@ export function StoreScreen({
             >
               Avatars
             </h2>
-            <div className="grid grid-cols-4 gap-2">
-              {AVATAR_CATALOG.map((avatar) => {
+            <div className="grid grid-cols-4 gap-2" data-testid="store-avatars-grid">
+              {sortStoreAvatars(profile.ownedAvatars).map((avatar) => {
                 const isStarsLocked = Boolean(avatar.starsLocked || avatar.currency === 'stars');
-                const isOwned = !isStarsLocked && profile.ownedAvatars.includes(avatar.id);
-                const isActive = !isStarsLocked && profile.activeAvatar === avatar.id;
+                const isOwned =
+                  !isStarsLocked &&
+                  (FREE_STARTER_AVATAR_IDS.includes(avatar.id) ||
+                    profile.ownedAvatars.includes(avatar.id));
+
+                if (isOwned) {
+                  return (
+                    <div
+                      key={avatar.id}
+                      data-testid={`avatar-card-${avatar.id}`}
+                      aria-disabled="true"
+                      aria-label={`${avatar.name} avatar, Owned`}
+                      className="p-2 rounded-[16px] bg-[#171F33]/55 border border-[#283044]/70 flex flex-col items-center justify-center gap-1.5 min-h-[84px] opacity-60 select-none cursor-default"
+                    >
+                      <PlayerAvatar
+                        avatarId={avatar.id}
+                        className="w-11 h-11 rounded-full object-cover"
+                      />
+                      <span className="font-home-mono text-[12px] leading-[16px] font-semibold text-[#A3ABC4]">
+                        Owned
+                      </span>
+                    </div>
+                  );
+                }
 
                 return (
                   <button
                     key={avatar.id}
                     type="button"
                     data-testid={`avatar-card-${avatar.id}`}
-                    aria-pressed={isActive}
                     aria-label={
                       isStarsLocked
                         ? `Locked ${avatar.name} avatar, ${avatar.starsPrice ?? 0} Stars, coming soon`
-                        : isActive
-                        ? `${avatar.name} avatar, Active`
-                        : isOwned
-                        ? `${avatar.name} avatar, ${avatar.freeByDefault ? 'Free' : 'Owned'}`
                         : `Locked ${avatar.name} avatar, ${avatar.price} coins`
                     }
-                    onClick={async () => {
+                    onClick={() => {
                       if (isStarsLocked) {
                         showNotice('Coming soon with Telegram Stars.');
                         return;
                       }
-                      if (isOwned) {
-                        const equipped = await onEquipAvatar(avatar.id);
-                        if (equipped) {
-                          showNotice(`${avatar.name} avatar equipped!`);
-                        }
-                      } else {
-                        requestCoinPurchase({
-                          itemKind: 'avatar',
-                          itemName: `${avatar.name} Avatar`,
-                          description:
-                            'Unlock this portrait for your profile and leaderboard badge.',
-                          price: avatar.price,
-                          canEquip: true,
-                          onConfirm: () => onPurchaseAvatar(avatar.id),
-                          onEquip: async () => {
-                            const equipped = await onEquipAvatar(avatar.id);
-                            if (equipped) {
-                              showNotice(`${avatar.name} avatar equipped!`);
-                            }
-                          },
-                        });
-                      }
+                      requestCoinPurchase({
+                        itemKind: 'avatar',
+                        itemName: `${avatar.name} Avatar`,
+                        description:
+                          'Unlock this portrait for your profile and leaderboard badge. Equip owned avatars in Settings.',
+                        price: avatar.price,
+                        canEquip: false,
+                        onConfirm: () => onPurchaseAvatar(avatar.id),
+                      });
                     }}
-                    className={`p-2 rounded-[16px] bg-[#171F33]/80 border flex flex-col items-center justify-center gap-1.5 min-h-[84px] transition-all active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3] ${
-                      isActive
-                        ? 'border-[#4EDEA3]/75 shadow-[0_0_0_1px_rgba(78,222,163,0.2)]'
-                        : 'border-[#283044] hover:bg-[#222A3D]'
-                    }`}
+                    className="p-2 rounded-[16px] bg-[#171F33]/80 border border-[#283044] hover:bg-[#222A3D] flex flex-col items-center justify-center gap-1.5 min-h-[84px] transition-all active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3]"
                   >
                     <div className="relative">
                       <PlayerAvatar
                         avatarId={avatar.id}
-                        className={`w-11 h-11 rounded-full object-cover ${
-                          !isOwned ? 'opacity-70' : ''
-                        }`}
+                        className="w-11 h-11 rounded-full object-cover opacity-70"
                       />
-                      {!isOwned && (
-                        <span
-                          className="absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded-full bg-[#2D3449] border border-[#283044] text-[#EEF0FF] inline-flex items-center justify-center"
-                          aria-hidden="true"
-                        >
-                          <Lock className="w-3 h-3" />
-                        </span>
-                      )}
+                      <span
+                        className="absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded-full bg-[#2D3449] border border-[#283044] text-[#EEF0FF] inline-flex items-center justify-center"
+                        aria-hidden="true"
+                      >
+                        <Lock className="w-3 h-3" />
+                      </span>
                     </div>
                     {isStarsLocked ? (
                       <span
@@ -553,14 +550,6 @@ export function StoreScreen({
                           aria-hidden="true"
                         />
                         <span>{avatar.starsPrice}</span>
-                      </span>
-                    ) : isActive ? (
-                      <span className="font-home-mono text-[12px] leading-[16px] font-semibold text-[#4EDEA3]">
-                        Active
-                      </span>
-                    ) : isOwned ? (
-                      <span className="font-home-mono text-[12px] leading-[16px] font-semibold text-[#A3ABC4]">
-                        {avatar.freeByDefault ? 'Free' : 'Owned'}
                       </span>
                     ) : (
                       <span className="font-home-mono text-[12px] leading-[16px] font-semibold text-[#FFB95F] tabular-nums">

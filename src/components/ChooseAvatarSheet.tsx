@@ -1,9 +1,14 @@
 import React, { useEffect } from 'react';
 import { Check, Store, X } from 'lucide-react';
 import { AvatarId } from '../game/lexEngine';
-import { AVATAR_CATALOG, AvatarDefinition } from '../game/storeCatalog';
+import {
+  AvatarDefinition,
+  getOwnedAvatarCatalog,
+} from '../game/storeCatalog';
 import { telegramHaptics } from '../services/telegram/telegramApp';
 import { PlayerAvatar } from './PlayerAvatar';
+
+export { getOwnedAvatarCatalog };
 
 export interface ChooseAvatarSheetProps {
   isOpen: boolean;
@@ -12,17 +17,6 @@ export interface ChooseAvatarSheetProps {
   onSelectAvatar: (avatarId: AvatarId) => boolean | void;
   onOpenStore: () => void;
   onClose: () => void;
-}
-
-export function getOwnedAvatarCatalog(
-  ownedAvatars: readonly AvatarId[]
-): AvatarDefinition[] {
-  return AVATAR_CATALOG.filter(
-    (avatar) =>
-      !avatar.starsLocked &&
-      avatar.currency !== 'stars' &&
-      ownedAvatars.includes(avatar.id)
-  );
 }
 
 export function ChooseAvatarSheet({
