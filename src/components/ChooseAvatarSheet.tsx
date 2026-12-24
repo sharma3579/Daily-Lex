@@ -40,7 +40,11 @@ export function ChooseAvatarSheet({
 
   if (!isOpen) return null;
 
-  const ownedCatalog = getOwnedAvatarCatalog(ownedAvatars);
+  const ownedCatalog = [...getOwnedAvatarCatalog(ownedAvatars)].sort((a, b) => {
+    if (a.id === activeAvatar) return -1;
+    if (b.id === activeAvatar) return 1;
+    return 0;
+  });
 
   return (
     <div

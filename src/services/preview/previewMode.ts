@@ -1,4 +1,5 @@
 import type { CoinTransactionRecord } from '../../game/coinWallet';
+import { PREVIEW_PUBLIC_UID } from '../../game/publicUid';
 import {
   PuzzleHistoryEntry,
   getDaysBetweenLocalDateKeys,
@@ -153,6 +154,7 @@ export function buildPreviewBootstrapState(dateKey: string): MappedBootstrapStat
   const profile: UserStatsRecord = {
     schemaVersion: STORAGE_SCHEMA_VERSION,
     userId: PREVIEW_USER_ID,
+    publicUid: PREVIEW_PUBLIC_UID,
     streak: 4,
     maxStreak: 9,
     coins: 480,

@@ -8,7 +8,7 @@ import {
   Flame,
   HelpCircle,
   Home,
-  Lock,
+  MessageSquare,
   Music,
   Palette,
   Settings,
@@ -21,10 +21,11 @@ import {
   X,
 } from 'lucide-react';
 import { AvatarId, BoardThemeId, PlayerProfile } from '../game/lexEngine';
-import { BOARD_THEMES, getBoardTheme } from '../game/storeCatalog';
+import { getBoardTheme, getOwnedThemeCatalog } from '../game/storeCatalog';
 import {
   ABSENT_SWATCHES,
   CORRECT_SWATCHES,
+  FEEDBACK_BOT_URL,
   MISPLACED_SWATCHES,
   REMINDER_TIME_OPTIONS,
   SETTINGS_LINKS_CONFIG,
@@ -41,11 +42,15 @@ import {
   telegramHaptics,
 } from '../services/telegram/telegramApp';
 import { ChooseAvatarSheet } from './ChooseAvatarSheet';
+import { HowToPlayGuide } from './HowToPlayGuide';
 import { PlayerAvatar } from './PlayerAvatar';
+import type { HowToPlayView } from '../game/howToPlayContent';
 
 interface SettingsScreenProps {
   profile: PlayerProfile;
   preferences: SettingsPreferences;
+  howToPlayView: HowToPlayView;
+  onChangeHowToPlayView: (view: HowToPlayView) => void;
   onUpdatePreferences: (updater: (prev: SettingsPreferences) => SettingsPreferences) => void;
   onEquipAvatar: (avatarId: AvatarId) => boolean;
   onEquipTheme: (themeId: BoardThemeId) => boolean;
@@ -135,6 +140,8 @@ const ABOUT_SHEET_CONTENT: Record<
 export function SettingsScreen({
   profile,
   preferences,
+  howToPlayView,
+  onChangeHowToPlayView,
   onUpdatePreferences,
   onEquipAvatar,
   onEquipTheme,
@@ -157,16 +164,22 @@ export function SettingsScreen({
   }, []);
 
   useEffect(() => {
-    if (!showThemePicker && !activeAboutSheet) return;
+    if (!showThemePicker && !activeAboutSheet && howToPlayView === 'closed') return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setShowThemePicker(false);
-        setActiveAboutSheet(null);
+        if (showThemePicker || activeAboutSheet) {
+          setShowThemePicker(false);
+          setActiveAboutSheet(null);
+        } else if (howToPlayView === 'list') {
+          onChangeHowToPlayView('closed');
+        } else if (howToPlayView !== 'closed') {
+          onChangeHowToPlayView('list');
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [showThemePicker, activeAboutSheet]);
+  }, [showThemePicker, activeAboutSheet, howToPlayView, onChangeHowToPlayView]);
 
   const showToast = (message: string) => {
     setToast(message);
@@ -217,6 +230,18 @@ export function SettingsScreen({
   };
 
   const activeAboutContent = activeAboutSheet ? ABOUT_SHEET_CONTENT[activeAboutSheet] : null;
+
+  if (howToPlayView !== 'closed') {
+    return (
+      <HowToPlayGuide
+        view={howToPlayView}
+        tilePalette={resolvedPalette}
+        onSelectTopic={(topicId) => onChangeHowToPlayView(topicId)}
+        onBackToList={() => onChangeHowToPlayView('list')}
+        onBackToSettings={() => onChangeHowToPlayView('closed')}
+      />
+    );
+  }
 
   return (
     <div
@@ -782,7 +807,7 @@ export function SettingsScreen({
                 data-testid="settings-how-to-play-row"
                 onClick={() => {
                   telegramHaptics.tap();
-                  showToast('How to Play — Coming soon');
+                  onChangeHowToPlayView('list');
                 }}
                 className="w-full flex items-center justify-between gap-3 px-4 py-3 min-h-[56px] hover:bg-[#222A3D]/60 rounded-t-[12px] transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3]"
               >
@@ -833,12 +858,30 @@ export function SettingsScreen({
             <div className="rounded-[12px] bg-[#171F33]/80 backdrop-blur-md border border-[#283044] shadow-lg shadow-black/30 divide-y divide-[#283044]/60">
               <button
                 type="button"
+                data-testid="settings-feedback-report-row"
+                onClick={() => {
+                  telegramHaptics.tap();
+                  openTelegramLinkOrWindow(FEEDBACK_BOT_URL);
+                }}
+                className="w-full flex items-center justify-between gap-3 px-4 py-3 min-h-[56px] hover:bg-[#222A3D]/60 rounded-t-[12px] transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3]"
+              >
+                <div className="flex items-center gap-3">
+                  <MessageSquare className="w-5 h-5 text-[#4EDEA3] shrink-0" aria-hidden="true" />
+                  <span className="font-home-body text-[14px] leading-[20px] font-medium text-[#EEF0FF]">
+                    Feedback / Report
+                  </span>
+                </div>
+                <ChevronRight className="w-[18px] h-[18px] text-[#A3ABC4]" aria-hidden="true" />
+              </button>
+
+              <button
+                type="button"
                 data-testid="settings-privacy-row"
                 onClick={() => {
                   telegramHaptics.tap();
                   setActiveAboutSheet('privacy');
                 }}
-                className="w-full flex items-center justify-between gap-3 px-4 py-3 min-h-[48px] hover:bg-[#222A3D]/60 rounded-t-[12px] transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3]"
+                className="w-full flex items-center justify-between gap-3 px-4 py-3 min-h-[48px] hover:bg-[#222A3D]/60 transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3]"
               >
                 <span className="font-home-body text-[14px] leading-[20px] font-medium text-[#EEF0FF]">
                   Privacy Policy
@@ -990,7 +1033,7 @@ export function SettingsScreen({
                     Board Theme
                   </h2>
                   <p className="font-home-body text-[12px] text-[#A3ABC4]">
-                    Tap an unlocked theme to apply
+                    Tap an owned theme to apply
                   </p>
                 </div>
                 <button
@@ -1003,29 +1046,28 @@ export function SettingsScreen({
                 </button>
               </div>
 
-              <div className="grid grid-cols-2 gap-2.5">
-                {BOARD_THEMES.map((theme) => {
-                  const isOwned = profile.ownedThemes.includes(theme.id);
+              <div
+                className="grid grid-cols-2 gap-2.5"
+                data-testid="settings-themes-grid"
+              >
+                {getOwnedThemeCatalog(profile.ownedThemes, profile.activeTheme).map((theme) => {
                   const isActive = profile.activeTheme === theme.id;
                   return (
                     <button
                       key={theme.id}
                       type="button"
                       data-testid={`picker-theme-${theme.id}`}
+                      data-active={isActive ? 'true' : 'false'}
+                      aria-pressed={isActive}
                       onClick={() => {
-                        if (isOwned) {
-                          telegramHaptics.tap();
-                          const equipped = onEquipTheme(theme.id);
-                          setShowThemePicker(false);
-                          if (equipped) {
-                            showToast(`${theme.name} theme active`);
-                          }
-                        } else {
-                          setShowThemePicker(false);
-                          onNavigateStore();
+                        telegramHaptics.tap();
+                        const equipped = onEquipTheme(theme.id);
+                        setShowThemePicker(false);
+                        if (equipped) {
+                          showToast(`${theme.name} theme active`);
                         }
                       }}
-                      className={`p-3 rounded-[16px] bg-[#131B2E] border flex flex-col gap-2 text-left transition-all active:scale-95 cursor-pointer ${
+                      className={`p-3 rounded-[16px] bg-[#131B2E] border flex flex-col gap-2 text-left transition-all active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3] ${
                         isActive
                           ? 'border-[#4EDEA3] shadow-[0_0_0_1px_rgba(78,222,163,0.3)]'
                           : 'border-[#283044] hover:bg-[#222A3D]'
@@ -1053,23 +1095,17 @@ export function SettingsScreen({
                         <span className="font-home-headline text-[14px] font-bold text-[#EEF0FF]">
                           {theme.name}
                         </span>
-                        {isActive ? (
+                        {isActive && (
                           <Check className="w-4 h-4 text-[#4EDEA3]" aria-label="Active" />
-                        ) : !isOwned ? (
-                          <Lock className="w-3.5 h-3.5 text-[#FFB95F]" aria-label="Locked" />
-                        ) : null}
+                        )}
                       </div>
 
                       <span
                         className={`font-home-mono text-[11px] font-semibold ${
-                          isActive
-                            ? 'text-[#4EDEA3]'
-                            : isOwned
-                            ? 'text-[#A3ABC4]'
-                            : 'text-[#FFB95F]'
+                          isActive ? 'text-[#4EDEA3]' : 'text-[#A3ABC4]'
                         }`}
                       >
-                        {isActive ? 'Active' : isOwned ? 'Owned' : `${theme.price} in Store`}
+                        {isActive ? 'Active' : 'Owned'}
                       </span>
                     </button>
                   );

@@ -55,6 +55,7 @@ import {
   syncPreviewModeFromInitData,
 } from '../services/preview/previewMode';
 import { isSupabaseConfigured } from '../services/supabase/client';
+import { normalizePublicUid } from '../game/publicUid';
 import {
   DailyRemoteSessionState,
   InvitesOverviewResponse,
@@ -188,10 +189,12 @@ function mergeRemotePlayerProfile(
       claimedStreakMilestones: base.claimedStreakMilestones,
       claimedLevelRewards: base.claimedLevelRewards,
       claimedRankRewards: base.claimedRankRewards,
+      publicUid: normalizePublicUid(base.publicUid),
     }
   );
   return {
     ...merged,
+    publicUid: normalizePublicUid(merged.publicUid) ?? normalizePublicUid(base.publicUid),
     claimedStreakMilestones: Array.from(
       new Set([...(base.claimedStreakMilestones ?? []), ...(merged.claimedStreakMilestones ?? [])])
     ),

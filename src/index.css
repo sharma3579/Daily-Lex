@@ -28,10 +28,10 @@
 
 @keyframes tile-pop {
   0% {
-    transform: scale(0.88);
+    transform: scale(0.94);
   }
   50% {
-    transform: scale(1.08);
+    transform: scale(1.04);
   }
   100% {
     transform: scale(1);
@@ -66,7 +66,7 @@
 }
 
 .animate-tile-pop {
-  animation: tile-pop 120ms cubic-bezier(0.16, 1, 0.3, 1);
+  animation: tile-pop 100ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .animate-row-shake {
@@ -81,11 +81,56 @@
   animation: tile-bounce 480ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
+.puzzle-grid-tiles {
+  --tile-size: 3rem;
+  --tile-gap: 0.375rem;
+  --tile-stride: calc(var(--tile-size) + var(--tile-gap));
+}
+
+@media (min-width: 640px) {
+  .puzzle-grid-tiles {
+    --tile-size: 3.5rem;
+    --tile-gap: 0.5rem;
+  }
+}
+
+.puzzle-cursor-frame {
+  width: var(--tile-size);
+  height: var(--tile-size);
+  transform: translate3d(
+    calc(var(--cursor-col, 0) * var(--tile-stride)),
+    calc(var(--cursor-row, 0) * var(--tile-stride)),
+    0
+  );
+  transition: transform 120ms cubic-bezier(0.22, 1, 0.36, 1), opacity 100ms ease-out;
+  will-change: transform;
+}
+
+.kb-key {
+  transition: transform 70ms ease-out, filter 70ms ease-out;
+}
+
+.kb-key:active,
+.kb-key[data-pressed='true'] {
+  transform: scale(0.96);
+  filter: brightness(1.1);
+}
+
+.kb-key:disabled:active,
+.kb-key:disabled[data-pressed='true'] {
+  transform: none;
+  filter: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-tile-pop,
   .animate-row-shake,
   .animate-tile-reveal,
-  .animate-tile-bounce {
+  .animate-tile-bounce,
+  .puzzle-cursor-frame,
+  .kb-key,
+  [data-testid='puzzle-grid'] [role='gridcell'],
+  [data-testid='qwerty-keyboard'] button {
     animation: none !important;
     transition: none !important;
   }

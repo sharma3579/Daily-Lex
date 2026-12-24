@@ -17,6 +17,7 @@ import {
 } from '../../game/storeCatalog';
 import type { GuessBucket, GuessDistribution, UserStatsRecord } from '../storage/types';
 import type { StreakNotificationEvent } from '../../game/statsManager';
+import { normalizePublicUid } from '../../game/publicUid';
 import { STORAGE_SCHEMA_VERSION } from '../storage/types';
 import { getTelegramInitData, hasNonEmptyTelegramInitData } from '../telegram/telegramApp';
 import {
@@ -53,6 +54,7 @@ export interface RawPlayerRow {
   claimed_level_rewards?: number[] | null;
   claimed_rank_rewards?: string[] | null;
   invite_code?: string | null;
+  public_uid?: string | null;
   updated_at?: string;
 }
 
@@ -139,6 +141,7 @@ export interface RawBootstrapPayload {
   coinTransactions?: CoinTransactionRecord[] | null;
   streakEvent?: StreakNotificationEvent | null;
   inviteSummary?: RawInviteSummary | null;
+  publicUid?: string | null;
 }
 
 export interface DailyRemoteSessionState {
@@ -253,6 +256,7 @@ export function mapRawPlayerToProfile(
     claimedStreakMilestones?: readonly number[];
     claimedLevelRewards?: readonly number[];
     claimedRankRewards?: readonly RankId[];
+    publicUid?: string | null;
   }
 ): UserStatsRecord {
   const themes = Array.from(new Set<BoardThemeId>(['midnight', ...ownedThemes]));
@@ -293,6 +297,7 @@ export function mapRawPlayerToProfile(
   return {
     schemaVersion: STORAGE_SCHEMA_VERSION,
     userId: String(player.telegram_id),
+    publicUid: normalizePublicUid(player.public_uid) ?? normalizePublicUid(options?.publicUid),
     streak: Math.max(0, Number(player.streak ?? 0)),
     maxStreak: Math.max(0, Number(player.best_streak ?? 0)),
     coins: Math.max(0, Number(player.coins ?? INITIAL_COINS)),
@@ -397,6 +402,7 @@ export function mapBootstrapPayload(
 
   const profile = mapRawPlayerToProfile(raw.player, ownedThemes, ownedAvatars, history, {
     coinHistory,
+    publicUid: normalizePublicUid(raw.publicUid) ?? normalizePublicUid(raw.player?.public_uid),
   });
   const puzzleNumber = parsePositivePuzzleNumber(raw.puzzleNumber);
   if (puzzleNumber === null) {

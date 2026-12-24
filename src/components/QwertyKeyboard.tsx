@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useCallback, useRef } from 'react';
 import { Delete } from 'lucide-react';
 import { TileState } from '../game/lexEngine';
 import { BoardThemeDefinition } from '../game/storeCatalog';
@@ -57,7 +57,11 @@ function getKeySwatchStyle(
   };
 }
 
-export function QwertyKeyboard({
+function clearPressedVisual(target: HTMLButtonElement) {
+  delete target.dataset.pressed;
+}
+
+export const QwertyKeyboard = React.memo(function QwertyKeyboard({
   keyStates,
   canSubmit,
   disabled,
@@ -75,10 +79,75 @@ export function QwertyKeyboard({
     : 'disabled:opacity-55';
   const effectiveCanSubmit = canSubmit && !isLocked;
 
-  const handlePress = (key: string, target: HTMLButtonElement) => {
-    target.blur();
-    if (disabled) return;
-    onKeyPress(key);
+  // Suppress delayed synthetic clicks per key after instant pointerdown taps so
+  // rapid multi-thumb typing never double-types and pointercancel never gets stuck.
+  const recentPointerDownRef = useRef<Map<string, number>>(new Map());
+
+  const handlePointerDown = useCallback(
+    (key: string, e: React.PointerEvent<HTMLButtonElement>) => {
+      if (disabled) return;
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+      e.preventDefault();
+      e.currentTarget.dataset.pressed = 'true';
+      const now = Date.now();
+      for (const [k, ts] of recentPointerDownRef.current) {
+        if (now - ts >= 700) {
+          recentPointerDownRef.current.delete(k);
+        }
+      }
+      recentPointerDownRef.current.set(key, now);
+      onKeyPress(key);
+    },
+    [disabled, onKeyPress]
+  );
+
+  const handlePointerRelease = useCallback(
+    (e: React.PointerEvent<HTMLButtonElement>) => {
+      clearPressedVisual(e.currentTarget);
+    },
+    []
+  );
+
+  const handleClick = useCallback(
+    (key: string) => {
+      const lastDown = recentPointerDownRef.current.get(key);
+      if (lastDown !== undefined) {
+        recentPointerDownRef.current.delete(key);
+        if (Date.now() - lastDown < 700) {
+          return;
+        }
+      }
+      if (disabled) return;
+      onKeyPress(key);
+    },
+    [disabled, onKeyPress]
+  );
+
+  const renderLetterKey = (key: string) => {
+    const state = keyStates[key];
+    const ariaLabel = `${key}${state && state !== 'empty' ? `, ${state}` : ''}`;
+    return (
+      <button
+        key={key}
+        type="button"
+        data-key={key}
+        disabled={disabled}
+        onPointerDown={(e) => handlePointerDown(key, e)}
+        onPointerUp={handlePointerRelease}
+        onPointerCancel={handlePointerRelease}
+        onPointerLeave={handlePointerRelease}
+        onClick={() => handleClick(key)}
+        aria-label={ariaLabel}
+        style={getKeySwatchStyle(tilePalette, state)}
+        className={`kb-key min-h-[44px] sm:min-h-[46px] rounded-[6px] font-home-display text-[13px] font-semibold flex items-center justify-center touch-manipulation ${disabledClass} cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3] ${getLetterKeyClasses(
+          theme,
+          state
+        )}`}
+      >
+        {key}
+      </button>
+    );
   };
 
   return (
@@ -92,52 +161,12 @@ export function QwertyKeyboard({
       <div className="flex flex-col gap-1.5">
         {/* Row 1: Q W E R T Y U I O P */}
         <div className="grid grid-cols-10 gap-1">
-          {ROW_1.map((key) => {
-            const state = keyStates[key];
-            const ariaLabel = `${key}${state && state !== 'empty' ? `, ${state}` : ''}`;
-            return (
-              <button
-                key={key}
-                type="button"
-                data-key={key}
-                disabled={disabled}
-                onClick={(e) => handlePress(key, e.currentTarget)}
-                aria-label={ariaLabel}
-                style={getKeySwatchStyle(tilePalette, state)}
-                className={`min-h-[44px] sm:min-h-[46px] rounded-[6px] font-home-display text-[13px] font-semibold flex items-center justify-center active:scale-95 transition-transform duration-100 ${disabledClass} cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3] ${getLetterKeyClasses(
-                  theme,
-                  state
-                )}`}
-              >
-                {key}
-              </button>
-            );
-          })}
+          {ROW_1.map(renderLetterKey)}
         </div>
 
         {/* Row 2: A S D F G H J K L */}
         <div className="grid grid-cols-9 gap-1 px-3">
-          {ROW_2.map((key) => {
-            const state = keyStates[key];
-            const ariaLabel = `${key}${state && state !== 'empty' ? `, ${state}` : ''}`;
-            return (
-              <button
-                key={key}
-                type="button"
-                data-key={key}
-                disabled={disabled}
-                onClick={(e) => handlePress(key, e.currentTarget)}
-                aria-label={ariaLabel}
-                style={getKeySwatchStyle(tilePalette, state)}
-                className={`min-h-[44px] sm:min-h-[46px] rounded-[6px] font-home-display text-[13px] font-semibold flex items-center justify-center active:scale-95 transition-transform duration-100 ${disabledClass} cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3] ${getLetterKeyClasses(
-                  theme,
-                  state
-                )}`}
-              >
-                {key}
-              </button>
-            );
-          })}
+          {ROW_2.map(renderLetterKey)}
         </div>
 
         {/* Row 3: ENTER (2 cols) + Z X C V B N M + BACKSPACE */}
@@ -146,44 +175,32 @@ export function QwertyKeyboard({
             type="button"
             data-key="ENTER"
             disabled={disabled}
-            onClick={(e) => handlePress('ENTER', e.currentTarget)}
+            onPointerDown={(e) => handlePointerDown('ENTER', e)}
+            onPointerUp={handlePointerRelease}
+            onPointerCancel={handlePointerRelease}
+            onPointerLeave={handlePointerRelease}
+            onClick={() => handleClick('ENTER')}
             aria-label="Submit guess"
-            className={`col-span-2 min-h-[44px] sm:min-h-[46px] rounded-[6px] font-home-body text-[12px] font-bold tracking-wide flex items-center justify-center active:scale-95 transition-transform duration-100 ${enterDisabledClass} cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3] ${
+            className={`kb-key col-span-2 min-h-[44px] sm:min-h-[46px] rounded-[6px] font-home-body text-[12px] font-bold tracking-wide flex items-center justify-center touch-manipulation ${enterDisabledClass} cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3] ${
               effectiveCanSubmit ? theme.enterReadyClass : theme.enterIdleClass
             }`}
           >
             ENTER
           </button>
 
-          {ROW_3_LETTERS.map((key) => {
-            const state = keyStates[key];
-            const ariaLabel = `${key}${state && state !== 'empty' ? `, ${state}` : ''}`;
-            return (
-              <button
-                key={key}
-                type="button"
-                data-key={key}
-                disabled={disabled}
-                onClick={(e) => handlePress(key, e.currentTarget)}
-                aria-label={ariaLabel}
-                style={getKeySwatchStyle(tilePalette, state)}
-                className={`min-h-[44px] sm:min-h-[46px] rounded-[6px] font-home-display text-[13px] font-semibold flex items-center justify-center active:scale-95 transition-transform duration-100 ${disabledClass} cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3] ${getLetterKeyClasses(
-                  theme,
-                  state
-                )}`}
-              >
-                {key}
-              </button>
-            );
-          })}
+          {ROW_3_LETTERS.map(renderLetterKey)}
 
           <button
             type="button"
             data-key="BACKSPACE"
             disabled={disabled}
-            onClick={(e) => handlePress('BACKSPACE', e.currentTarget)}
+            onPointerDown={(e) => handlePointerDown('BACKSPACE', e)}
+            onPointerUp={handlePointerRelease}
+            onPointerCancel={handlePointerRelease}
+            onPointerLeave={handlePointerRelease}
+            onClick={() => handleClick('BACKSPACE')}
             aria-label="Backspace"
-            className={`min-h-[44px] sm:min-h-[46px] rounded-[6px] flex items-center justify-center active:scale-95 transition-transform duration-100 ${disabledClass} cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3] ${theme.keyBackspaceClass}`}
+            className={`kb-key min-h-[44px] sm:min-h-[46px] rounded-[6px] flex items-center justify-center touch-manipulation ${disabledClass} cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3] ${theme.keyBackspaceClass}`}
           >
             <Delete className="w-[18px] h-[18px]" aria-hidden="true" />
           </button>
@@ -191,4 +208,4 @@ export function QwertyKeyboard({
       </div>
     </section>
   );
-}
+});

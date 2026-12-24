@@ -418,6 +418,55 @@ export function getOwnedAvatarCatalog(
   );
 }
 
+export const DEFAULT_THEME_ID: BoardThemeId = 'midnight';
+
+export function isThemeOwned(
+  themeId: BoardThemeId,
+  ownedThemes: readonly BoardThemeId[]
+): boolean {
+  return themeId === DEFAULT_THEME_ID || ownedThemes.includes(themeId);
+}
+
+/**
+ * Orders Store Board Themes:
+ * 1. Unbought themes first (in original catalog order)
+ * 2. Owned themes last (free default Midnight always counts as owned)
+ */
+export function sortStoreThemes(
+  ownedThemes: readonly BoardThemeId[]
+): BoardThemeDefinition[] {
+  const unowned: BoardThemeDefinition[] = [];
+  const owned: BoardThemeDefinition[] = [];
+
+  for (const theme of BOARD_THEMES) {
+    if (isThemeOwned(theme.id, ownedThemes)) {
+      owned.push(theme);
+    } else {
+      unowned.push(theme);
+    }
+  }
+
+  return [...unowned, ...owned];
+}
+
+/**
+ * Returns only owned themes for Settings (Midnight is always included),
+ * placing the currently active theme first in the list.
+ */
+export function getOwnedThemeCatalog(
+  ownedThemes: readonly BoardThemeId[],
+  activeTheme: BoardThemeId
+): BoardThemeDefinition[] {
+  const owned = BOARD_THEMES.filter((theme) => isThemeOwned(theme.id, ownedThemes));
+  const resolvedActiveId = owned.some((t) => t.id === activeTheme)
+    ? activeTheme
+    : DEFAULT_THEME_ID;
+
+  const activeItems = owned.filter((theme) => theme.id === resolvedActiveId);
+  const rest = owned.filter((theme) => theme.id !== resolvedActiveId);
+  return [...activeItems, ...rest];
+}
+
 export function getThemeDefinition(id: BoardThemeId): BoardThemeDefinition | undefined {
   return BOARD_THEMES.find((t) => t.id === id);
 }

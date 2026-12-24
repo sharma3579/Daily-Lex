@@ -18,14 +18,13 @@ import {
   getMaxHintsForMode,
   getRandomPracticeWord,
   getSecondsUntilLocalMidnight,
-  insertLetterIntoSlots,
   isExpandedValidGuessesLoaded,
   isValidGuessWord,
   pickHintPosition,
   preloadValidGuesses,
-  removeLetterFromSlots,
   resolveRoundState,
 } from './game/lexEngine';
+import { applyBoardKeyToSlots } from './game/typingInput';
 import { getBoardTheme, isStarsLockedAvatar } from './game/storeCatalog';
 import { useDailyLexState } from './hooks/useDailyLexState';
 import { soundEngine } from './game/sound';
@@ -51,6 +50,7 @@ import { DailyResultScreen } from './components/DailyResultScreen';
 import { ProfileScreen } from './components/ProfileScreen';
 import { LeaderboardScreen } from './components/LeaderboardScreen';
 import { SettingsScreen } from './components/SettingsScreen';
+import type { HowToPlayView } from './game/howToPlayContent';
 import { GameHeader } from './components/GameHeader';
 import { PuzzleGrid } from './components/PuzzleGrid';
 import { QwertyKeyboard } from './components/QwertyKeyboard';
@@ -211,12 +211,42 @@ export default function App() {
   const [settingsOrigin, setSettingsOrigin] = useState<Exclude<GameStatus, 'settings'>>('title');
   const [ranksOrigin, setRanksOrigin] = useState<'title' | 'profile'>('title');
   const [ranksSubView, setRanksSubView] = useState<RanksSubView>('overview');
+  const [howToPlayView, setHowToPlayView] = useState<HowToPlayView>('closed');
 
   const toastTimerRef = useRef<number | null>(null);
   const outcomeTimerRef = useRef<number | null>(null);
   const hydratedAuthRef = useRef<boolean>(false);
   const isSubmittingGuessRef = useRef<boolean>(false);
   const isRequestingHintRef = useRef<boolean>(false);
+  const activeSlotsRef = useRef<string[]>(activeSlots);
+  const hintedLettersRef = useRef<Record<number, string>>(hintedLetters);
+  const handleSubmitGuessRef = useRef<() => Promise<void>>(async () => {});
+  const inputGuardsRef = useRef({
+    gameStatus,
+    roundWon,
+    showHelp,
+    showDailyHintConfirm,
+    showPracticeHintModal,
+  });
+  inputGuardsRef.current = {
+    gameStatus,
+    roundWon,
+    showHelp,
+    showDailyHintConfirm,
+    showPracticeHintModal,
+  };
+  hintedLettersRef.current = hintedLetters;
+
+  const commitActiveSlots = useCallback(
+    (updater: string[] | ((prev: string[]) => string[])) => {
+      const next =
+        typeof updater === 'function' ? updater(activeSlotsRef.current) : updater;
+      if (next === activeSlotsRef.current) return;
+      activeSlotsRef.current = next;
+      setActiveSlots(next);
+    },
+    []
+  );
 
   const activeTheme = useMemo(() => getBoardTheme(profile.activeTheme), [profile.activeTheme]);
   const tilePalette = useMemo(
@@ -309,7 +339,7 @@ export default function App() {
       setTargetWord(savedPractice.targetWord);
       setGuesses(savedPractice.guesses);
       setDailyEvaluations([]);
-      setActiveSlots(createEmptySlots());
+      commitActiveSlots(createEmptySlots());
       setElapsedSeconds(savedPractice.elapsedSeconds);
       setHintedLetters(savedPractice.hintedLetters);
       setHintsUsed(savedPractice.hintsUsed);
@@ -328,7 +358,7 @@ export default function App() {
       setTargetWord(freshSet.targetWord);
       setGuesses([]);
       setDailyEvaluations([]);
-      setActiveSlots(createEmptySlots());
+      commitActiveSlots(createEmptySlots());
       setElapsedSeconds(0);
       setHintedLetters({});
       setHintsUsed(0);
@@ -341,7 +371,7 @@ export default function App() {
     setMode('daily');
     setGuesses(dailySession.guesses);
     setDailyEvaluations(dailySession.evaluations);
-    setActiveSlots(createEmptySlots());
+    commitActiveSlots(createEmptySlots());
     setElapsedSeconds(dailySession.elapsedSeconds);
     setHintedLetters(dailySession.hintedLetters);
     setHintsUsed(dailySession.hintsUsed);
@@ -381,14 +411,14 @@ export default function App() {
     if (dailySession.guesses.length > guesses.length) {
       setGuesses(dailySession.guesses);
       setDailyEvaluations(dailySession.evaluations);
-      setActiveSlots(createEmptySlots());
+      commitActiveSlots(createEmptySlots());
       setLastRevealedRow(dailySession.guesses.length - 1);
     }
 
     if (dailySession.hintsUsed > hintsUsed) {
       setHintedLetters(dailySession.hintedLetters);
       setHintsUsed(dailySession.hintsUsed);
-      setActiveSlots((prev) => {
+      commitActiveSlots((prev) => {
         let next = [...prev];
         for (const key of Object.keys(dailySession.hintedLetters)) {
           next = applyHintToSlots(next, dailySession.hintedLetters, Number(key));
@@ -475,10 +505,18 @@ export default function App() {
     (from?: Exclude<GameStatus, 'settings'>) => {
       const origin = from ?? (gameStatus === 'settings' ? settingsOrigin : gameStatus);
       setSettingsOrigin(origin);
+      setHowToPlayView('closed');
       setGameStatus('settings');
     },
     [gameStatus, settingsOrigin]
   );
+
+  const openHowToPlayGuide = useCallback(() => {
+    setShowHelp(false);
+    setSettingsOrigin('playing');
+    setHowToPlayView('list');
+    setGameStatus('settings');
+  }, []);
 
   const openInvite = useCallback(() => {
     setGameStatus('invite');
@@ -640,7 +678,7 @@ export default function App() {
           setTargetWord('');
           setGuesses([]);
           setDailyEvaluations([]);
-          setActiveSlots(createEmptySlots());
+          commitActiveSlots(createEmptySlots());
           setElapsedSeconds(0);
           setHintedLetters({});
           setHintsUsed(0);
@@ -778,7 +816,7 @@ export default function App() {
         setTargetWord(restoredWon === true && session ? session.solvedAnswerWord : '');
         setGuesses(session ? session.guesses : []);
         setDailyEvaluations(session ? session.evaluations : []);
-        setActiveSlots(createEmptySlots());
+        commitActiveSlots(createEmptySlots());
         setElapsedSeconds(session ? session.elapsedSeconds : historyFallback?.elapsedSeconds ?? 0);
         setHintedLetters(session ? session.hintedLetters : {});
         setHintsUsed(
@@ -805,7 +843,7 @@ export default function App() {
         setTargetWord(freshSet.targetWord);
         setGuesses([]);
         setDailyEvaluations([]);
-        setActiveSlots(createEmptySlots());
+        commitActiveSlots(createEmptySlots());
         setElapsedSeconds(0);
         setHintedLetters({});
         setHintsUsed(0);
@@ -845,12 +883,15 @@ export default function App() {
   const handleSubmitGuess = useCallback(async () => {
     if (gameStatus !== 'playing' || roundWon !== null || isSubmittingGuessRef.current) return;
 
-    if (!areAllSlotsFilled(activeSlots, hintedLetters)) {
+    const liveSlots = activeSlotsRef.current;
+    const liveHints = hintedLettersRef.current;
+
+    if (!areAllSlotsFilled(liveSlots, liveHints)) {
       triggerRowShake('Not enough letters');
       return;
     }
 
-    const submitted = buildMergedGuess(activeSlots, hintedLetters);
+    const submitted = buildMergedGuess(liveSlots, liveHints);
     if (!isExpandedValidGuessesLoaded()) {
       isSubmittingGuessRef.current = true;
       try {
@@ -891,7 +932,7 @@ export default function App() {
 
         setGuesses(data.guesses);
         setDailyEvaluations(data.evaluations);
-        setActiveSlots(createEmptySlots());
+        commitActiveSlots(createEmptySlots());
         setLastRevealedRow(rowIdx);
 
         if (data.finished) {
@@ -944,7 +985,7 @@ export default function App() {
     });
 
     setGuesses(nextGuesses);
-    setActiveSlots(createEmptySlots());
+    commitActiveSlots(createEmptySlots());
     setLastRevealedRow(rowIdx);
 
     const practiceFinished = isWin || isLoss;
@@ -1027,52 +1068,47 @@ export default function App() {
     triggerRowShake,
   ]);
 
+  handleSubmitGuessRef.current = handleSubmitGuess;
+
   const handleKeyInput = useCallback(
     (key: string) => {
+      const guards = inputGuardsRef.current;
       if (
-        gameStatus !== 'playing' ||
-        roundWon !== null ||
-        showHelp ||
-        showDailyHintConfirm ||
-        showPracticeHintModal ||
+        guards.gameStatus !== 'playing' ||
+        guards.roundWon !== null ||
+        guards.showHelp ||
+        guards.showDailyHintConfirm ||
+        guards.showPracticeHintModal ||
         isSubmittingGuessRef.current
       ) {
         return;
       }
 
-      const upper = key.toUpperCase();
-      if (upper === 'ENTER') {
-        void handleSubmitGuess();
+      const result = applyBoardKeyToSlots(
+        activeSlotsRef.current,
+        hintedLettersRef.current,
+        key
+      );
+
+      if (result.action === 'submit') {
+        void handleSubmitGuessRef.current();
         return;
       }
-      if (upper === 'BACKSPACE' || upper === 'DELETE') {
-        const nextSlots = removeLetterFromSlots(activeSlots, hintedLetters);
-        if (nextSlots.some((val, idx) => val !== activeSlots[idx])) {
-          soundEngine.playBackspace();
-          telegramHaptics.tap();
-          setActiveSlots(nextSlots);
-        }
+
+      if (!result.changed) {
         return;
       }
-      if (/^[A-Z]$/.test(upper)) {
-        const nextSlots = insertLetterIntoSlots(activeSlots, hintedLetters, upper);
-        if (nextSlots.some((val, idx) => val !== activeSlots[idx])) {
-          soundEngine.playKeyTap();
-          telegramHaptics.tap();
-          setActiveSlots(nextSlots);
-        }
+
+      commitActiveSlots(result.nextSlots);
+      if (result.action === 'delete') {
+        soundEngine.playBackspace();
+        telegramHaptics.tap();
+      } else if (result.action === 'insert') {
+        soundEngine.playKeyTap();
+        telegramHaptics.tap();
       }
     },
-    [
-      gameStatus,
-      roundWon,
-      showHelp,
-      showDailyHintConfirm,
-      showPracticeHintModal,
-      activeSlots,
-      hintedLetters,
-      handleSubmitGuess,
-    ]
+    [commitActiveSlots]
   );
 
   const handleDailyHintPurchase = useCallback(async (): Promise<boolean> => {
@@ -1124,9 +1160,14 @@ export default function App() {
       soundEngine.playHint();
       telegramHaptics.hint();
 
-      const nextSlots = applyHintToSlots(activeSlots, res.hintedLetters, res.colIndex);
+      const nextSlots = applyHintToSlots(
+        activeSlotsRef.current,
+        res.hintedLetters,
+        res.colIndex
+      );
+      hintedLettersRef.current = res.hintedLetters;
       setHintedLetters(res.hintedLetters);
-      setActiveSlots(nextSlots);
+      commitActiveSlots(nextSlots);
       setHintsUsed(res.hintsUsed);
 
       const remaining = limit - res.hintsUsed;
@@ -1229,8 +1270,9 @@ export default function App() {
         soundEngine.playHint();
         telegramHaptics.hint();
 
+        hintedLettersRef.current = nextHintsMap;
         setHintedLetters(nextHintsMap);
-        setActiveSlots(nextSlots);
+        commitActiveSlots(nextSlots);
         setHintsUsed(nextHintsUsed);
 
         const remaining = limit - nextHintsUsed;
@@ -1417,7 +1459,13 @@ export default function App() {
       } else if (gameStatus === 'paused') {
         setGameStatus(pauseOrigin);
       } else if (gameStatus === 'settings') {
-        setGameStatus(settingsOrigin);
+        if (howToPlayView === 'list') {
+          setHowToPlayView('closed');
+        } else if (howToPlayView !== 'closed') {
+          setHowToPlayView('list');
+        } else {
+          setGameStatus(settingsOrigin);
+        }
       } else {
         setGameStatus('title');
       }
@@ -1442,6 +1490,7 @@ export default function App() {
     closeStore,
     pauseOrigin,
     settingsOrigin,
+    howToPlayView,
     ranksOrigin,
     ranksSubView,
   ]);
@@ -1691,6 +1740,7 @@ export default function App() {
           onOpenLeaderboard={() => setGameStatus('leaderboard')}
           onOpenStore={() => openStore('profile')}
           onOpenRanks={() => openRanks('profile')}
+          onEquipAvatar={handleEquipAvatar}
         />
       ) : gameStatus === 'ranks' ? (
         <RanksScreen
@@ -1741,12 +1791,23 @@ export default function App() {
         <SettingsScreen
           profile={profile}
           preferences={preferences}
+          howToPlayView={howToPlayView}
+          onChangeHowToPlayView={setHowToPlayView}
           onUpdatePreferences={updatePreferences}
           onEquipAvatar={handleEquipAvatar}
           onEquipTheme={equipTheme}
-          onNavigateHome={() => setGameStatus('title')}
-          onNavigateLeaderboard={() => setGameStatus('leaderboard')}
-          onNavigateStore={() => openStore('settings')}
+          onNavigateHome={() => {
+            setHowToPlayView('closed');
+            setGameStatus('title');
+          }}
+          onNavigateLeaderboard={() => {
+            setHowToPlayView('closed');
+            setGameStatus('leaderboard');
+          }}
+          onNavigateStore={() => {
+            setHowToPlayView('closed');
+            openStore('settings');
+          }}
         />
       ) : gameStatus === 'result' ? (
         <DailyResultScreen
@@ -2091,7 +2152,13 @@ export default function App() {
         />
       )}
 
-      {showHelp && <HelpModal onClose={() => setShowHelp(false)} />}
+      {showHelp && (
+        <HelpModal
+          tilePalette={tilePalette}
+          onOpenFullGuide={openHowToPlayGuide}
+          onClose={() => setShowHelp(false)}
+        />
+      )}
 
       {/* Unified Notification Popup Queue: Streak -> Level-Up -> Rank-Up -> Invite */}
       {activeQueuedPopup === 'streak' && activeStreakNotification?.type === 'freeze_used' && (

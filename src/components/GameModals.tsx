@@ -23,6 +23,7 @@ import {
 import { buildScorecardSpec, buildSpoilerFreeShareText } from '../game/scorecardSpec';
 import { RenderedScorecard, renderScorecardImage } from '../game/scorecardRenderer';
 import { getDailyLexLaunchUrl, shareScorecardViaTelegram } from '../services/telegram/telegramApp';
+import { HOW_TO_PLAY_TILE_MEANINGS } from '../game/howToPlayContent';
 import type { ResolvedTilePalette, ShareStyle } from '../services/settings/settingsPreferences';
 import { StreakFlameIcon } from './LexIcons';
 import { CoinIcon } from './CoinIcon';
@@ -466,7 +467,15 @@ export function OutcomeModal({
   );
 }
 
-export function HelpModal({ onClose }: { onClose: () => void }) {
+export function HelpModal({
+  tilePalette,
+  onOpenFullGuide,
+  onClose,
+}: {
+  tilePalette: ResolvedTilePalette;
+  onOpenFullGuide: () => void;
+  onClose: () => void;
+}) {
   return (
     <div
       role="dialog"
@@ -480,7 +489,7 @@ export function HelpModal({ onClose }: { onClose: () => void }) {
         onClick={(e) => e.stopPropagation()}
         className="w-full max-w-md rounded-[24px] bg-[#F7FBFE] border-2 border-white p-6 shadow-2xl text-[#132238]"
       >
-        <div className="flex items-center justify-between mb-4">
+        <div className="flex items-center justify-between mb-3.5">
           <h2 id="help-modal-title" className="font-display text-2xl font-extrabold text-[#132238]">
             How to Play DailyLex
           </h2>
@@ -494,48 +503,60 @@ export function HelpModal({ onClose }: { onClose: () => void }) {
           </button>
         </div>
 
-        <p className="text-sm text-[#334D66] leading-relaxed mb-4">
+        <p className="text-sm text-[#334D66] leading-relaxed mb-2.5">
           Guess the secret 5-letter word in 6 tries. Each guess must be a valid 5-letter English word.
           Daily Challenge allows 1 hint ({HINT_COST} coins); Practice Mode allows 2 hints per set
           ({HINT_COST} coins or watch an ad).
         </p>
 
+        <p className="text-sm font-medium text-[#132238] leading-snug mb-4">
+          Practice rewards are for the first 30 games every day.
+        </p>
+
         <div className="flex flex-col gap-3 mb-5">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-lg bg-[#17B96B] border border-[#13A35D] text-white font-display font-bold text-lg flex items-center justify-center shrink-0">
-              P
-            </div>
-            <div className="text-sm text-[#334D66]">
-              <strong className="text-[#132238]">Green (Correct):</strong> Letter is in the word and in the exact spot.
-            </div>
-          </div>
-
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-lg bg-[#E59B09] border border-[#CE8904] text-white font-display font-bold text-lg flex items-center justify-center shrink-0">
-              L
-            </div>
-            <div className="text-sm text-[#334D66]">
-              <strong className="text-[#132238]">Amber (Misplaced):</strong> Letter is in the word, but in a different spot.
-            </div>
-          </div>
-
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-lg bg-[#6F7C91] border border-[#5D697D] text-white font-display font-bold text-lg flex items-center justify-center shrink-0">
-              M
-            </div>
-            <div className="text-sm text-[#334D66]">
-              <strong className="text-[#132238]">Slate (Absent):</strong> Letter is not in the target word.
-            </div>
-          </div>
+          {HOW_TO_PLAY_TILE_MEANINGS.map((item) => {
+            const swatch = tilePalette[item.state];
+            return (
+              <div
+                key={item.state}
+                data-testid={`help-modal-tile-${item.state}`}
+                className="flex items-center gap-3"
+              >
+                <div
+                  style={{
+                    backgroundColor: swatch.bgHex,
+                    borderColor: swatch.borderHex,
+                    color: swatch.textHex,
+                  }}
+                  className="w-10 h-10 rounded-lg border font-display font-bold text-lg flex items-center justify-center shrink-0"
+                >
+                  {item.letter}
+                </div>
+                <div className="text-sm text-[#334D66]">
+                  <strong className="text-[#132238]">{item.label}:</strong> {item.description}
+                </div>
+              </div>
+            );
+          })}
         </div>
 
-        <button
-          type="button"
-          onClick={onClose}
-          className="w-full min-h-[46px] rounded-xl bg-[#17B96B] hover:bg-[#19CC76] text-white font-display font-bold text-base shadow-sm transition-colors cursor-pointer"
-        >
-          Got It
-        </button>
+        <div className="flex flex-col gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="w-full min-h-[46px] rounded-xl bg-[#17B96B] hover:bg-[#19CC76] text-white font-display font-bold text-base shadow-sm transition-colors cursor-pointer"
+          >
+            Got It
+          </button>
+          <button
+            type="button"
+            data-testid="help-modal-see-full-guide"
+            onClick={onOpenFullGuide}
+            className="w-full min-h-[40px] rounded-xl text-[#136F52] hover:bg-[#E3EFF7] font-display font-semibold text-sm transition-colors cursor-pointer"
+          >
+            See full guide
+          </button>
+        </div>
       </div>
     </div>
   );

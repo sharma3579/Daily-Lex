@@ -22,13 +22,34 @@ test('TitleScreen keeps top rank badge tappable, removes Home XP bar and Ranking
   assert.match(source, /data-testid="nav-leaderboard-tab"[\s\S]*?onClick=\{onOpenLeaderboard\}/);
 });
 
-test('ProfileScreen removes the large rank card and View Ranks button and keeps a small tappable rank badge next to avatar', () => {
+test('ProfileScreen uses a centered 3-part top row with avatar left, name+UID middle, and larger stacked animated rank badge tile right', () => {
   const source = readComponent('src/components/ProfileScreen.tsx');
 
   assert.doesNotMatch(source, /profile-rank-card/);
   assert.doesNotMatch(source, /View Ranks/);
+
+  const articleStart = source.indexOf('<article className="relative px-3.5 py-4 sm:px-4');
+  const progressStart = source.indexOf('{/* Level XP Progress Bar */}');
+  assert.ok(articleStart !== -1 && progressStart > articleStart);
+  const topRow = source.slice(articleStart, progressStart);
+
+  // Vertically centered row with rigid outer columns and flexible truncating center
+  assert.match(topRow, /flex items-center gap-2\.5 sm:gap-3/);
+  assert.match(topRow, /flex-1 min-w-0 flex flex-col justify-center gap-1/);
+  assert.match(topRow, /\{displayName\}[\s\S]*?data-testid="profile-uid-row"/);
+  assert.match(topRow, /font-home-headline[\s\S]*?truncate/);
+
+  // Rank tile is a sibling AFTER the closed middle column (not nested below UID)
+  const uidRowIdx = topRow.indexOf('data-testid="profile-uid-row"');
+  const middleCloseIdx = topRow.indexOf('{/* 3. Larger Stacked Animated Rank Badge Tile */}');
+  const rankBtnIdx = topRow.indexOf('data-testid="profile-rank-badge"');
+  assert.ok(uidRowIdx !== -1 && middleCloseIdx > uidRowIdx && rankBtnIdx > middleCloseIdx);
+
+  // Tappable rounded tile stacked vertically with ~48px animated medium emblem
   assert.match(source, /<button[\s\S]*?data-testid="profile-rank-badge"[\s\S]*?onOpenRanks\?\.\(\)/);
-  assert.match(source, /<RankBadge\s+level=\{levelInfo\.level\}\s+size="small"\s*\/>/);
+  assert.match(topRow, /shrink-0 relative overflow-hidden flex flex-col items-center justify-center/);
+  assert.match(topRow, /<RankBadge[\s\S]*?level=\{levelInfo\.level\}[\s\S]*?size="medium"[\s\S]*?w-12 h-12/);
+  assert.doesNotMatch(topRow, /size="small"/);
 });
 
 test('RanksScreen implements default player progress view and 11-tier View All grid', () => {

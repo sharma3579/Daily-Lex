@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo, useRef } from 'react';
 import { Lock } from 'lucide-react';
 import {
   MAX_GUESSES,
@@ -24,10 +24,13 @@ interface PuzzleGridProps {
   tilePalette?: ResolvedTilePalette;
 }
 
+const EMPTY_ROW_EVAL: readonly TileState[] = Object.freeze(
+  Array<TileState>(WORD_LENGTH).fill('empty')
+);
+
 function getTileClasses(
   theme: BoardThemeDefinition,
   state: TileState,
-  isCursor: boolean,
   isHintLocked: boolean
 ): string {
   if (isHintLocked) {
@@ -44,14 +47,20 @@ function getTileClasses(
       return theme.tileTbdClass;
     case 'empty':
     default:
-      if (isCursor) {
-        return theme.tileCursorClass;
-      }
       return theme.tileEmptyClass;
   }
 }
 
-export function PuzzleGrid({
+function getCursorFrameClass(theme: BoardThemeDefinition): string {
+  // Keep border & ring shadow tokens from the active theme while keeping the overlay transparent
+  // so the gliding frame never obscures letters or flashes opaque backgrounds during motion.
+  return theme.tileCursorClass
+    .split(/\s+/)
+    .filter((token) => token && !token.startsWith('bg-') && !token.startsWith('text-'))
+    .join(' ');
+}
+
+export const PuzzleGrid = React.memo(function PuzzleGrid({
   guesses,
   activeSlots,
   targetWord,
@@ -66,6 +75,35 @@ export function PuzzleGrid({
 }: PuzzleGridProps) {
   const activeRowIndex = locked ? -1 : guesses.length;
   const cursorColIndex = locked ? -1 : getActiveCursorIndex(activeSlots, hintedLetters);
+  const showCursor =
+    activeRowIndex >= 0 && activeRowIndex < MAX_GUESSES && cursorColIndex >= 0;
+
+  // Retain last valid coordinates so fading out on a full/locked row never snaps back to (0, 0).
+  const lastCursorPosRef = useRef<{ row: number; col: number }>({
+    row: activeRowIndex >= 0 ? activeRowIndex : 0,
+    col: cursorColIndex >= 0 ? cursorColIndex : 0,
+  });
+  if (showCursor) {
+    lastCursorPosRef.current = { row: activeRowIndex, col: cursorColIndex };
+  }
+
+  const cursorFrameClass = useMemo(() => getCursorFrameClass(theme), [theme]);
+
+  // Cache submitted row evaluations so keystrokes on the active row never re-evaluate past rows.
+  const cachedRowEvals = useMemo(() => {
+    return guesses.map((rowWord, rowIndex) => {
+      const preEvaluated = rowEvaluations?.[rowIndex];
+      if (preEvaluated && preEvaluated.length === WORD_LENGTH) {
+        return preEvaluated;
+      }
+      return evaluateGuess(rowWord, targetWord);
+    });
+  }, [guesses, rowEvaluations, targetWord]);
+
+  const cursorStyle = {
+    '--cursor-row': String(lastCursorPosRef.current.row),
+    '--cursor-col': String(lastCursorPosRef.current.col),
+  } as React.CSSProperties;
 
   return (
     <div
@@ -76,18 +114,27 @@ export function PuzzleGrid({
       data-theme={theme.id}
       className={`p-2.5 sm:p-3 rounded-[16px] ${theme.gridShellClass}`}
     >
-      <div className="grid grid-rows-6 gap-1.5 sm:gap-2">
+      <div className="puzzle-grid-tiles relative grid grid-rows-6 gap-1.5 sm:gap-2">
+        {/* Single GPU-composited sliding cursor highlight frame (glides across tiles, rows, and locked hints) */}
+        <div
+          aria-hidden="true"
+          data-testid="puzzle-cursor-frame"
+          data-visible={showCursor ? 'true' : 'false'}
+          style={cursorStyle}
+          className={`puzzle-cursor-frame pointer-events-none absolute top-0 left-0 z-10 rounded-[12px] border-2 bg-transparent flex items-center justify-center ${cursorFrameClass} ${
+            showCursor ? 'opacity-100' : 'opacity-0'
+          }`}
+        >
+          <span className={`w-[2px] h-5 rounded-full ${theme.cursorBarClass}`} />
+        </div>
+
         {Array.from({ length: MAX_GUESSES }).map((_, rowIndex) => {
           const isSubmitted = rowIndex < guesses.length;
           const isActiveRow = rowIndex === activeRowIndex;
           const rowWord = isSubmitted ? guesses[rowIndex] : '';
-
-          const preEvaluated = rowEvaluations?.[rowIndex];
           const rowEval: readonly TileState[] = isSubmitted
-            ? preEvaluated && preEvaluated.length === WORD_LENGTH
-              ? preEvaluated
-              : evaluateGuess(rowWord, targetWord)
-            : Array(WORD_LENGTH).fill('empty');
+            ? cachedRowEvals[rowIndex] ?? EMPTY_ROW_EVAL
+            : EMPTY_ROW_EVAL;
 
           const shouldShake = isActiveRow && invalidRowShake;
           const shouldReveal = rowIndex === lastRevealedRow;
@@ -176,22 +223,15 @@ export function PuzzleGrid({
                     aria-label={`Row ${rowIndex + 1} Column ${colIndex + 1}: ${displayChar || 'blank'}, ${stateLabel}`}
                     data-state={state}
                     data-hint={isHintLocked ? 'true' : undefined}
+                    data-cursor={isCursor ? 'true' : undefined}
                     style={tileStyle}
-                    className={`relative w-12 h-12 sm:w-14 sm:h-14 rounded-[12px] border font-home-display font-bold text-[20px] sm:text-[22px] leading-none flex items-center justify-center select-none transition-colors duration-150 ${getTileClasses(
+                    className={`relative w-12 h-12 sm:w-14 sm:h-14 rounded-[12px] border font-home-display font-bold text-[20px] sm:text-[22px] leading-none flex items-center justify-center select-none transition-colors duration-100 ${getTileClasses(
                       theme,
                       state,
-                      isCursor,
                       isHintLocked
                     )} ${animClass}`}
                   >
-                    {displayChar ? (
-                      <span>{displayChar}</span>
-                    ) : isCursor ? (
-                      <span
-                        className={`w-[2px] h-5 rounded-full ${theme.cursorBarClass}`}
-                        aria-hidden="true"
-                      />
-                    ) : null}
+                    {displayChar ? <span>{displayChar}</span> : null}
 
                     {/* Top-right Lock badge on hinted column matching Stitch design */}
                     {isHintLocked && (
@@ -226,4 +266,4 @@ export function PuzzleGrid({
       </div>
     </div>
   );
-}
+});

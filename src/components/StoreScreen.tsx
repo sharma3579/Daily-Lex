@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  Check,
   Home,
   Lock,
   Settings,
@@ -12,11 +11,12 @@ import {
 } from 'lucide-react';
 import { AvatarId, BoardThemeId, PlayerProfile } from '../game/lexEngine';
 import {
-  BOARD_THEMES,
   COIN_PACKS,
   FREE_STARTER_AVATAR_IDS,
   STREAK_FREEZE_PRICE,
+  isThemeOwned,
   sortStoreAvatars,
+  sortStoreThemes,
 } from '../game/storeCatalog';
 import { StorePurchaseError } from '../game/statsManager';
 import { CoinIcon } from './CoinIcon';
@@ -71,7 +71,7 @@ export function StoreScreen({
   onOpenLeaderboard,
   onOpenSettings,
   onPurchaseTheme,
-  onEquipTheme,
+  onEquipTheme: _onEquipTheme,
   onPurchaseAvatar,
   onEquipAvatar: _onEquipAvatar,
   onPurchaseStreakFreeze,
@@ -248,21 +248,69 @@ export function StoreScreen({
               </span>
             </div>
 
-            <div className="flex gap-2.5 overflow-x-auto pb-1 snap-x">
-              {BOARD_THEMES.map((theme) => {
-                const isOwned = profile.ownedThemes.includes(theme.id);
-                const isActive = profile.activeTheme === theme.id;
+            <div className="flex gap-2.5 overflow-x-auto pb-1 snap-x" data-testid="store-themes-list">
+              {sortStoreThemes(profile.ownedThemes).map((theme) => {
+                const isOwned = isThemeOwned(theme.id, profile.ownedThemes);
+
+                if (isOwned) {
+                  return (
+                    <div
+                      key={theme.id}
+                      data-testid={`theme-card-${theme.id}`}
+                      aria-disabled="true"
+                      aria-label={`${theme.name} theme, Owned`}
+                      className="snap-start shrink-0 w-[152px] p-3 rounded-[20px] bg-[#171F33]/55 border border-[#283044]/70 flex flex-col gap-2 opacity-60 select-none cursor-default"
+                    >
+                      {/* Mini tile + keyboard swatch */}
+                      <div
+                        className="p-2 rounded-[10px] border border-[#283044] flex flex-col gap-1.5"
+                        style={{ backgroundColor: theme.previewBg }}
+                      >
+                        <div className="grid grid-cols-5 gap-1">
+                          {[0, 1, 2, 3, 4].map((idx) => (
+                            <span
+                              key={idx}
+                              className="h-3 rounded-[3px]"
+                              style={{
+                                backgroundColor:
+                                  idx === 0 || idx === 2 || (theme.id === 'neon' && idx === 3)
+                                    ? theme.previewTile
+                                    : theme.previewKey,
+                              }}
+                            />
+                          ))}
+                        </div>
+                        <div className="grid grid-cols-4 gap-1">
+                          {[0, 1, 2, 3].map((idx) => (
+                            <span
+                              key={idx}
+                              className="h-2 rounded-[3px]"
+                              style={{
+                                backgroundColor: idx === 1 ? theme.previewTile : theme.previewKey,
+                              }}
+                            />
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="font-home-display text-[13px] leading-[18px] font-semibold text-[#EEF0FF] whitespace-nowrap">
+                          {theme.name}
+                        </span>
+                      </div>
+
+                      <div className="w-full min-h-[44px] rounded-[12px] flex items-center justify-center font-home-mono text-[12px] leading-[16px] font-semibold text-[#A3ABC4]">
+                        Owned
+                      </div>
+                    </div>
+                  );
+                }
 
                 return (
                   <article
                     key={theme.id}
                     data-testid={`theme-card-${theme.id}`}
-                    data-selected={isActive ? 'true' : 'false'}
-                    className={`snap-start shrink-0 w-[152px] p-3 rounded-[20px] bg-[#171F33]/80 backdrop-blur-md border flex flex-col gap-2 transition-colors ${
-                      isActive
-                        ? 'border-[#4EDEA3]/75 shadow-[0_0_0_1px_rgba(78,222,163,0.2)]'
-                        : 'border-[#283044]'
-                    }`}
+                    className="snap-start shrink-0 w-[152px] p-3 rounded-[20px] bg-[#171F33]/80 backdrop-blur-md border border-[#283044] flex flex-col gap-2 transition-colors"
                   >
                     {/* Mini tile + keyboard swatch */}
                     <div
@@ -300,68 +348,31 @@ export function StoreScreen({
                       <span className="font-home-display text-[13px] leading-[18px] font-semibold text-[#EEF0FF] whitespace-nowrap">
                         {theme.name}
                       </span>
-                      {isActive ? (
-                        <span className="inline-flex items-center gap-0.5 font-home-mono text-[11px] leading-[15px] font-semibold text-[#4EDEA3] shrink-0">
-                          <Check className="w-3 h-3" aria-hidden="true" />
-                          Active
-                        </span>
-                      ) : isOwned ? (
-                        <span className="font-home-mono text-[11px] leading-[15px] font-semibold text-[#4EDEA3] shrink-0">
-                          Owned
-                        </span>
-                      ) : (
-                        <Lock
-                          className="w-3.5 h-3.5 text-[#A3ABC4] shrink-0"
-                          aria-label="Locked"
-                        />
-                      )}
+                      <Lock
+                        className="w-3.5 h-3.5 text-[#A3ABC4] shrink-0"
+                        aria-label="Locked"
+                      />
                     </div>
 
-                    {isOwned ? (
-                      <button
-                        type="button"
-                        data-testid={`theme-action-${theme.id}`}
-                        aria-pressed={isActive}
-                        onClick={async () => {
-                          const equipped = await onEquipTheme(theme.id);
-                          if (equipped) {
-                            showNotice(`${theme.name} theme active`);
-                          }
-                        }}
-                        className={`w-full min-h-[44px] rounded-[12px] font-home-body text-[13px] font-bold transition-all active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3] ${
-                          isActive
-                            ? 'bg-[#10B981] text-[#002113] shadow-sm shadow-[#10B981]/30'
-                            : 'bg-[#222A3D] hover:bg-[#10B981] text-[#4EDEA3] hover:text-[#002113] border border-[#4EDEA3]/50'
-                        }`}
-                      >
-                        Use
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        data-testid={`theme-action-${theme.id}`}
-                        onClick={() =>
-                          requestCoinPurchase({
-                            itemKind: 'theme',
-                            itemName: `${theme.name} Theme`,
-                            description: 'Unlock this board and keyboard style for your games.',
-                            price: theme.price,
-                            canEquip: true,
-                            onConfirm: () => onPurchaseTheme(theme.id),
-                            onEquip: async () => {
-                              const equipped = await onEquipTheme(theme.id);
-                              if (equipped) {
-                                showNotice(`${theme.name} theme active`);
-                              }
-                            },
-                          })
-                        }
-                        className="w-full min-h-[44px] rounded-[12px] bg-[#222A3D] hover:bg-[#2D3449] border border-[#283044] text-[#FFB95F] font-home-mono text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 transition-all active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3]"
-                      >
-                        <CoinIcon className="w-3.5 h-3.5 shrink-0" />
-                        <span>{theme.price}</span>
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      data-testid={`theme-action-${theme.id}`}
+                      onClick={() =>
+                        requestCoinPurchase({
+                          itemKind: 'theme',
+                          itemName: `${theme.name} Theme`,
+                          description:
+                            'Unlock this board and keyboard style for your games. Equip owned themes in Settings.',
+                          price: theme.price,
+                          canEquip: false,
+                          onConfirm: () => onPurchaseTheme(theme.id),
+                        })
+                      }
+                      className="w-full min-h-[44px] rounded-[12px] bg-[#222A3D] hover:bg-[#2D3449] border border-[#283044] text-[#FFB95F] font-home-mono text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 transition-all active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3]"
+                    >
+                      <CoinIcon className="w-3.5 h-3.5 shrink-0" />
+                      <span>{theme.price}</span>
+                    </button>
                   </article>
                 );
               })}

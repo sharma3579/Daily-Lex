@@ -87,6 +87,7 @@ export const DEFAULT_TELEGRAM_ANSWERS_CHANNEL_URL = 'https://t.me/dailylexanswer
 export const DEFAULT_TELEGRAM_ANSWERS_CHANNEL_HANDLE = '@dailylexanswer';
 export const DEFAULT_TELEGRAM_CHANNEL_URL = 'https://t.me/dailylexofficial';
 export const DEFAULT_TELEGRAM_CHANNEL_HANDLE = '@dailylexofficial';
+export const FEEDBACK_BOT_URL = 'https://t.me/DailyLexFeedbackbot';
 
 const configuredAnswersChannelUrl =
   readViteEnv('VITE_TELEGRAM_ANSWERS_CHANNEL_URL') || DEFAULT_TELEGRAM_ANSWERS_CHANNEL_URL;

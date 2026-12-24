@@ -1,21 +1,30 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
+  Check,
   CheckCircle2,
   ChevronRight,
+  Copy,
   Flame,
   Grid3X3,
   History,
   Medal,
+  Pencil,
   Sparkles,
   Trophy,
   XCircle,
 } from 'lucide-react';
-import { PlayerProfile, getLevelInfo } from '../game/lexEngine';
+import { AvatarId, PlayerProfile, getLevelInfo } from '../game/lexEngine';
+import {
+  copyTextToClipboard,
+  formatPublicUidDisplay,
+  normalizePublicUid,
+} from '../game/publicUid';
 import { computeWinRate } from '../game/statsManager';
 import type { GuessDistribution } from '../services/storage/types';
 import { telegramHaptics } from '../services/telegram/telegramApp';
 import { CoinIcon } from './CoinIcon';
+import { ChooseAvatarSheet } from './ChooseAvatarSheet';
 import { PlayerAvatar } from './PlayerAvatar';
 import { RankBadge } from './RankBadge';
 
@@ -26,6 +35,7 @@ interface ProfileScreenProps {
   onOpenLeaderboard: () => void;
   onOpenStore?: () => void;
   onOpenRanks?: () => void;
+  onEquipAvatar?: (avatarId: AvatarId) => boolean;
 }
 
 function formatPuzzleDate(dateKey: string): string {
@@ -45,9 +55,39 @@ export function ProfileScreen({
   playerName,
   onBack,
   onOpenLeaderboard,
+  onOpenStore,
   onOpenRanks,
+  onEquipAvatar,
 }: ProfileScreenProps) {
   const levelInfo = getLevelInfo(profile.xp);
+  const validUid = normalizePublicUid(profile.publicUid);
+  const uidDisplayText = formatPublicUidDisplay(profile.publicUid);
+  const [uidCopied, setUidCopied] = useState(false);
+  const [showAvatarPicker, setShowAvatarPicker] = useState(false);
+  const copyResetTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyResetTimerRef.current !== null) {
+        window.clearTimeout(copyResetTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleCopyUid = async () => {
+    if (!validUid) return;
+    const ok = await copyTextToClipboard(validUid);
+    if (!ok) return;
+    telegramHaptics.tap();
+    setUidCopied(true);
+    if (copyResetTimerRef.current !== null) {
+      window.clearTimeout(copyResetTimerRef.current);
+    }
+    copyResetTimerRef.current = window.setTimeout(() => {
+      setUidCopied(false);
+      copyResetTimerRef.current = null;
+    }, 1500);
+  };
 
   // User display name from Telegram (@username if present, else firstName, else Player)
   const displayName = playerName?.trim() ? playerName.trim() : 'Player';
@@ -109,79 +149,133 @@ export function ProfileScreen({
             aria-hidden="true"
             className="pointer-events-none absolute -inset-1 rounded-2xl bg-[#10B981]/15 blur-xl"
           />
-          <article className="relative p-4 rounded-xl bg-[#171F33]/85 backdrop-blur-md border border-[#283044] shadow-xl shadow-black/40 flex flex-col gap-4">
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-3.5 min-w-0">
-                {/* Avatar with Circular XP Progress Ring + Level Badge */}
-                <div className="relative flex items-center justify-center w-16 h-16 shrink-0">
-                  <div
-                    aria-hidden="true"
-                    className="absolute inset-0 rounded-full bg-[#10B981]/25 blur-md"
+          <article className="relative px-3.5 py-4 sm:px-4 rounded-xl bg-[#171F33]/85 backdrop-blur-md border border-[#283044] shadow-xl shadow-black/40 flex flex-col gap-4">
+            <div className="flex items-center gap-2.5 sm:gap-3">
+              {/* 1. Avatar with Circular XP Progress Ring + Level Badge */}
+              <div className="relative flex items-center justify-center w-16 h-16 shrink-0">
+                <div
+                  aria-hidden="true"
+                  className="absolute inset-0 rounded-full bg-[#10B981]/25 blur-md"
+                />
+                <svg
+                  className="relative w-16 h-16 -rotate-90 pointer-events-none"
+                  viewBox="0 0 64 64"
+                  aria-hidden="true"
+                >
+                  <circle
+                    cx="32"
+                    cy="32"
+                    r="28"
+                    fill="none"
+                    stroke="#283044"
+                    strokeWidth="3.5"
                   />
-                  <svg
-                    className="relative w-16 h-16 -rotate-90 pointer-events-none"
-                    viewBox="0 0 64 64"
-                    aria-hidden="true"
-                  >
-                    <circle
-                      cx="32"
-                      cy="32"
-                      r="28"
-                      fill="none"
-                      stroke="#283044"
-                      strokeWidth="3.5"
-                    />
-                    <circle
-                      cx="32"
-                      cy="32"
-                      r="28"
-                      fill="none"
-                      stroke="#4EDEA3"
-                      strokeWidth="3.5"
-                      strokeDasharray={ringCircumference}
-                      strokeDashoffset={strokeDashoffset}
-                      strokeLinecap="round"
-                      className="transition-all duration-500 ease-out"
-                    />
-                  </svg>
-                  <div className="absolute inset-2 flex items-center justify-center rounded-full overflow-hidden">
-                    <PlayerAvatar
-                      avatarId={profile.activeAvatar}
-                      className="w-full h-full object-cover rounded-full"
-                    />
-                  </div>
-                  {/* Level Pill Badge */}
-                  <span
-                    aria-label={`Level ${levelInfo.level}`}
-                    className="absolute -bottom-1 -right-1 px-1.5 py-0.2 rounded-full bg-[#10B981] font-home-mono text-[10px] font-bold text-[#002113] border-2 border-[#171F33] shadow-md tabular-nums"
-                  >
-                    L{levelInfo.level}
-                  </span>
+                  <circle
+                    cx="32"
+                    cy="32"
+                    r="28"
+                    fill="none"
+                    stroke="#4EDEA3"
+                    strokeWidth="3.5"
+                    strokeDasharray={ringCircumference}
+                    strokeDashoffset={strokeDashoffset}
+                    strokeLinecap="round"
+                    className="transition-all duration-500 ease-out"
+                  />
+                </svg>
+                <div className="absolute inset-2 flex items-center justify-center rounded-full overflow-hidden">
+                  <PlayerAvatar
+                    avatarId={profile.activeAvatar}
+                    className="w-full h-full object-cover rounded-full"
+                  />
                 </div>
+                {/* Level Pill Badge */}
+                <span
+                  aria-label={`Level ${levelInfo.level}`}
+                  className="absolute -bottom-1 -right-1 px-1.5 py-0.2 rounded-full bg-[#10B981] font-home-mono text-[10px] font-bold text-[#002113] border-2 border-[#171F33] shadow-md tabular-nums"
+                >
+                  L{levelInfo.level}
+                </span>
+              </div>
 
-                {/* Username & Tappable Small Rank Badge */}
-                <div className="flex flex-col gap-1 min-w-0">
-                  <h2 className="font-home-headline text-[19px] leading-[24px] font-bold text-[#EEF0FF] truncate">
-                    {displayName}
-                  </h2>
-                  <div className="flex items-center gap-1.5">
+              {/* 2. Username & Public UID (vertically centered with avatar) */}
+              <div className="flex-1 min-w-0 flex flex-col justify-center gap-1">
+                <h2 className="font-home-headline text-[18px] sm:text-[19px] leading-[22px] sm:leading-[24px] font-bold text-[#EEF0FF] truncate">
+                  {displayName}
+                </h2>
+                <div
+                  data-testid="profile-uid-row"
+                  className="flex items-center gap-1.5 min-w-0"
+                >
+                  <span
+                    data-testid="profile-uid-value"
+                    className={`font-home-mono text-[10.5px] sm:text-[11px] leading-[16px] font-medium tracking-normal sm:tracking-wide tabular-nums select-all truncate ${
+                      validUid ? 'text-[#A3ABC4]' : 'text-[#A3ABC4]/65'
+                    }`}
+                  >
+                    {uidDisplayText}
+                  </span>
+                  {validUid && (
                     <button
                       type="button"
-                      data-testid="profile-rank-badge"
-                      onClick={() => {
-                        telegramHaptics.tap();
-                        onOpenRanks?.();
-                      }}
-                      aria-label={`Rank ${levelInfo.tier}. View rank progress`}
-                      className="inline-flex items-center gap-1.5 min-h-[44px] px-2.5 py-1 rounded-full bg-[#222A3D] hover:bg-[#2D3449] border border-[#FFB95F]/40 hover:border-[#4EDEA3]/55 font-home-body text-[12px] font-semibold text-[#FFB95F] active:scale-95 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3]"
+                      data-testid="profile-uid-copy-btn"
+                      onClick={() => void handleCopyUid()}
+                      aria-label={uidCopied ? 'UID copied' : `Copy UID ${validUid}`}
+                      className={`shrink-0 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border font-home-body text-[10.5px] sm:text-[11px] leading-[14px] font-semibold active:scale-95 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3] ${
+                        uidCopied
+                          ? 'bg-[#10B981]/20 border-[#4EDEA3]/60 text-[#4EDEA3]'
+                          : 'bg-[#222A3D] hover:bg-[#2D3449] border-[#283044] text-[#A3ABC4] hover:text-[#EEF0FF]'
+                      }`}
                     >
-                      <RankBadge level={levelInfo.level} size="small" />
-                      <span className="truncate">{levelInfo.tier}</span>
+                      {uidCopied ? (
+                        <>
+                          <Check className="w-3 h-3 shrink-0" aria-hidden="true" />
+                          <span data-testid="profile-uid-copied-badge">Copied</span>
+                        </>
+                      ) : (
+                        <Copy className="w-3 h-3 shrink-0" aria-hidden="true" />
+                      )}
                     </button>
-                  </div>
+                  )}
+                </div>
+                <div className="pt-0.5 flex items-center">
+                  <button
+                    type="button"
+                    data-testid="profile-edit-avatar-btn"
+                    onClick={() => {
+                      telegramHaptics.tap();
+                      setShowAvatarPicker(true);
+                    }}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#222A3D]/70 hover:bg-[#2D3449] border border-[#283044] hover:border-[#4EDEA3]/45 font-home-body text-[11px] leading-[14px] font-medium text-[#A3ABC4] hover:text-[#EEF0FF] active:scale-95 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3] whitespace-nowrap"
+                  >
+                    <Pencil className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
+                    <span>Edit Avatar</span>
+                  </button>
                 </div>
               </div>
 
+              {/* 3. Larger Stacked Animated Rank Badge Tile */}
+              <button
+                type="button"
+                data-testid="profile-rank-badge"
+                onClick={() => {
+                  telegramHaptics.tap();
+                  onOpenRanks?.();
+                }}
+                aria-label={`Rank ${levelInfo.tier}. View rank progress`}
+                className="shrink-0 relative overflow-hidden flex flex-col items-center justify-center gap-0.5 min-h-[72px] min-w-[76px] max-w-[96px] px-2 py-1.5 rounded-xl bg-[#222A3D]/85 hover:bg-[#2D3449] border border-[#FFB95F]/35 hover:border-[#4EDEA3]/55 active:scale-95 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3]"
+              >
+                <RankBadge
+                  level={levelInfo.level}
+                  size="medium"
+                  className={
+                    levelInfo.tier === 'Lex Grandmaster' ? 'w-14 h-[42px]' : 'w-12 h-12'
+                  }
+                />
+                <span className="font-home-body text-[11px] leading-[13px] font-semibold text-[#FFB95F] text-center max-w-full truncate">
+                  {levelInfo.tier}
+                </span>
+              </button>
             </div>
 
             {/* Level XP Progress Bar */}
@@ -482,6 +576,21 @@ export function ProfileScreen({
           )}
         </section>
       </div>
+
+      <ChooseAvatarSheet
+        isOpen={showAvatarPicker}
+        ownedAvatars={profile.ownedAvatars}
+        activeAvatar={profile.activeAvatar}
+        onSelectAvatar={(avatarId) => {
+          const equipped = onEquipAvatar?.(avatarId) ?? false;
+          if (equipped) {
+            setShowAvatarPicker(false);
+          }
+          return equipped;
+        }}
+        onOpenStore={() => onOpenStore?.()}
+        onClose={() => setShowAvatarPicker(false)}
+      />
     </div>
   );
 }

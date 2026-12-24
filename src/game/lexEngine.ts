@@ -85,6 +85,8 @@ export interface PuzzleHistoryEntry {
 }
 
 export interface PlayerProfile {
+  /** Read-only 8-digit public Player UID (display only; never used in game logic). */
+  publicUid?: string | null;
   streak: number;
   maxStreak: number;
   coins: number;
