@@ -346,6 +346,35 @@ export function openTelegramOrExternalLink(url: string): void {
   }
 }
 
+export function openTelegramInvoice(
+  invoiceLink: string
+): Promise<'paid' | 'cancelled' | 'failed' | 'pending' | 'unavailable'> {
+  return new Promise((resolve) => {
+    try {
+      const webApp = getWindowTelegramWebApp();
+      if (!webApp || typeof webApp.openInvoice !== 'function') {
+        resolve('unavailable');
+        return;
+      }
+      let settled = false;
+      const done = (status: 'paid' | 'cancelled' | 'failed' | 'pending' | 'unavailable') => {
+        if (settled) return;
+        settled = true;
+        resolve(status);
+      };
+      webApp.openInvoice(invoiceLink, (status) => {
+        if (status === 'paid' || status === 'cancelled' || status === 'failed' || status === 'pending') {
+          done(status);
+        } else {
+          done('pending');
+        }
+      });
+    } catch {
+      resolve('unavailable');
+    }
+  });
+}
+
 export const telegramHaptics = {
   tap() {
     if (!vibrationEnabled) return;

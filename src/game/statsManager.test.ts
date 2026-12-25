@@ -336,7 +336,7 @@ test('Store avatar catalog order, names, coin & Stars prices, Star-lock rejectio
   assert.equal(boughtAstro.nextProfile.coins, 100);
   assert.equal(boughtAstro.nextProfile.ownedAvatars.includes('astronaut'), true);
 
-  // Star-locked avatars cannot be bought with coins or equipped
+  // Stars avatars cannot be bought with coins, can be equipped only when owned
   const buyOwl = buyAvatar({ ...starter, coins: 9999 }, 'owl');
   assert.equal(buyOwl.success, false);
   assert.equal(buyOwl.error, 'stars_only');
@@ -347,8 +347,10 @@ test('Store avatar catalog order, names, coin & Stars prices, Star-lock rejectio
   assert.equal(buyDragon.error, 'stars_only');
   assert.equal(buyDragon.nextProfile.coins, 9999);
 
-  assert.equal(selectAvatar({ ...starter, ownedAvatars: [...starter.ownedAvatars, 'owl'] }, 'owl').success, false);
-  assert.equal(selectAvatar({ ...starter, ownedAvatars: [...starter.ownedAvatars, 'dragon_knight'] }, 'dragon_knight').success, false);
+  assert.equal(selectAvatar(starter, 'owl').success, false);
+  assert.equal(selectAvatar(starter, 'dragon_knight').success, false);
+  assert.equal(selectAvatar({ ...starter, ownedAvatars: [...starter.ownedAvatars, 'owl'] }, 'owl').success, true);
+  assert.equal(selectAvatar({ ...starter, ownedAvatars: [...starter.ownedAvatars, 'dragon_knight'] }, 'dragon_knight').success, true);
 });
 
 test('Streak Freeze protects only 1 missed day and resets streak if 2+ consecutive days are missed regardless of freezes owned', () => {

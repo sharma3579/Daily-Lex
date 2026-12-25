@@ -115,7 +115,6 @@ export const SETTINGS_LINKS_CONFIG = {
   telegramOfficialChannelHandle: configuredChannelHandle,
   telegramChannelUrl: configuredChannelUrl,
   telegramChannelHandle: configuredChannelHandle,
-  feedbackUrl: readViteEnv('VITE_TELEGRAM_FEEDBACK_URL') || configuredChannelUrl,
   privacyUrl: readViteEnv('VITE_PRIVACY_URL') || configuredChannelUrl,
   termsUrl: readViteEnv('VITE_TERMS_URL') || configuredChannelUrl,
 } as const;

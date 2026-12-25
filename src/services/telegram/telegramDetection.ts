@@ -38,6 +38,10 @@ export interface TelegramWebAppLike {
   onEvent?: (eventType: string, callback: () => void) => void;
   openTelegramLink?: (url: string) => void;
   openLink?: (url: string) => void;
+  openInvoice?: (
+    url: string,
+    callback?: (status: 'paid' | 'cancelled' | 'failed' | 'pending') => void
+  ) => void;
   BackButton?: {
     show?: () => void;
     hide?: () => void;

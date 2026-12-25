@@ -25,7 +25,7 @@ import {
   resolveRoundState,
 } from './game/lexEngine';
 import { applyBoardKeyToSlots } from './game/typingInput';
-import { getBoardTheme, isStarsLockedAvatar } from './game/storeCatalog';
+import { getBoardTheme } from './game/storeCatalog';
 import { useDailyLexState } from './hooks/useDailyLexState';
 import { soundEngine } from './game/sound';
 import {
@@ -77,6 +77,7 @@ import { canOpenDailyHintConfirm } from './game/dailyHintConfig';
 import { NotEnoughCoinsModal } from './components/NotEnoughCoinsModal';
 import { SaveFailedModal } from './components/SaveFailedModal';
 import { FreshStartTodayModal, StreakFreezeUsedModal } from './components/StreakModals';
+import { StarsSuccessModal } from './components/StarsSuccessModal';
 import { StreakNotificationEvent } from './game/statsManager';
 import { resolveActiveNotificationPopup } from './game/popupQueue';
 import {
@@ -140,6 +141,12 @@ export default function App() {
     equipAvatar,
     purchaseStreakFreeze,
     purchaseCoinPack,
+    paymentsEnabled,
+    starsTermsAcceptedAt,
+    unnotifiedStarOrders,
+    acceptStarsTerms,
+    refreshStarOrdersAndProfile,
+    dismissUnnotifiedStarOrders,
   } = useDailyLexState();
 
   const activePuzzleNumber = useMemo<number | null>(() => {
@@ -475,7 +482,7 @@ export default function App() {
         notifyPreviewBlocked();
         return false;
       }
-      if (isStarsLockedAvatar(avatarId) || !profile.ownedAvatars.includes(avatarId)) {
+      if (!profile.ownedAvatars.includes(avatarId)) {
         return false;
       }
       void equipAvatar(avatarId).then((equipped) => {
@@ -1423,11 +1430,14 @@ export default function App() {
       showDailyHintConfirm ||
       showPracticeHintModal ||
       saveFailedModalOpen ||
+      unnotifiedStarOrders.length > 0 ||
       Boolean(insufficientCoinsData) ||
       activeQueuedPopup !== null;
     return bindTelegramBackButton(showBack, () => {
       if (saveFailedModalOpen) {
         if (!isRetryingSync) dismissSaveFailedModal();
+      } else if (unnotifiedStarOrders.length > 0) {
+        dismissUnnotifiedStarOrders([unnotifiedStarOrders[0].orderId]);
       } else if (insufficientCoinsData) {
         setInsufficientCoinsData(null);
       } else if (activeQueuedPopup === 'streak') {
@@ -1493,6 +1503,8 @@ export default function App() {
     howToPlayView,
     ranksOrigin,
     ranksSubView,
+    unnotifiedStarOrders,
+    dismissUnnotifiedStarOrders,
   ]);
 
   // Physical keyboard support across Title, Playing, and Modals
@@ -1779,6 +1791,12 @@ export default function App() {
           onEquipAvatar={handleEquipAvatar}
           onPurchaseStreakFreeze={purchaseStreakFreeze}
           onPurchaseCoinPack={purchaseCoinPack}
+          paymentsEnabled={paymentsEnabled}
+          starsTermsAcceptedAt={starsTermsAcceptedAt}
+          isPreviewMode={isPreviewMode}
+          onPreviewBlocked={notifyPreviewBlocked}
+          onAcceptStarsTerms={acceptStarsTerms}
+          onRefreshStarOrders={refreshStarOrdersAndProfile}
           onInsufficientCoins={(needed, current) =>
             setInsufficientCoinsData({
               neededCoins: needed,
@@ -2236,6 +2254,14 @@ export default function App() {
           isRetrying={isRetryingSync}
           onRetry={() => void retryPendingSaves()}
           onClose={dismissSaveFailedModal}
+        />
+      )}
+
+      {isSplashDismissed && unnotifiedStarOrders.length > 0 && !saveFailedModalOpen && (
+        <StarsSuccessModal
+          order={unnotifiedStarOrders[0]}
+          isTopModal={!saveFailedModalOpen}
+          onClose={() => dismissUnnotifiedStarOrders([unnotifiedStarOrders[0].orderId])}
         />
       )}
 

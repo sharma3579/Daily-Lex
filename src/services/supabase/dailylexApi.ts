@@ -18,6 +18,10 @@ import {
 import type { GuessBucket, GuessDistribution, UserStatsRecord } from '../storage/types';
 import type { StreakNotificationEvent } from '../../game/statsManager';
 import { normalizePublicUid } from '../../game/publicUid';
+import type {
+  StarOrderStatusSnapshot,
+  UnnotifiedStarOrder,
+} from '../../game/starPayments';
 import { STORAGE_SCHEMA_VERSION } from '../storage/types';
 import { getTelegramInitData, hasNonEmptyTelegramInitData } from '../telegram/telegramApp';
 import {
@@ -55,6 +59,7 @@ export interface RawPlayerRow {
   claimed_rank_rewards?: string[] | null;
   invite_code?: string | null;
   public_uid?: string | null;
+  stars_terms_accepted_at?: string | null;
   updated_at?: string;
 }
 
@@ -142,6 +147,8 @@ export interface RawBootstrapPayload {
   streakEvent?: StreakNotificationEvent | null;
   inviteSummary?: RawInviteSummary | null;
   publicUid?: string | null;
+  paymentsEnabled?: boolean | null;
+  starsTermsAcceptedAt?: string | null;
 }
 
 export interface DailyRemoteSessionState {
@@ -168,6 +175,8 @@ export interface MappedBootstrapState {
   dailySession: DailyRemoteSessionState;
   streakEvent: StreakNotificationEvent;
   inviteSummary: InviteSummaryData;
+  paymentsEnabled: boolean;
+  starsTermsAcceptedAt: string | null;
 }
 
 export interface TelegramAuthResponse {
@@ -485,6 +494,13 @@ export function mapBootstrapPayload(
       pendingInviterCoins: Number.isFinite(pendingInviterCoins) ? Math.floor(pendingInviterCoins) : 0,
       pendingInviterCount: Number.isFinite(pendingInviterCount) ? Math.floor(pendingInviterCount) : 0,
     },
+    paymentsEnabled: Boolean(raw.paymentsEnabled === true),
+    starsTermsAcceptedAt:
+      typeof raw.starsTermsAcceptedAt === 'string' && raw.starsTermsAcceptedAt.trim()
+        ? raw.starsTermsAcceptedAt.trim()
+        : typeof raw.player.stars_terms_accepted_at === 'string' && raw.player.stars_terms_accepted_at.trim()
+        ? raw.player.stars_terms_accepted_at.trim()
+        : null,
   };
 }
 
@@ -1006,5 +1022,104 @@ export async function markInviteNotificationsSeenRemote(): Promise<void> {
   const { error } = await supabase.rpc('mark_invite_notifications_seen');
   if (error) {
     throw await extractReadableSupabaseError(error, 'Could not update invite notification status');
+  }
+}
+
+export interface CreateStarInvoiceResponse {
+  orderId: string;
+  invoiceLink: string;
+  itemId: string;
+  itemType: 'coin_pack' | 'avatar';
+  starsAmount: number;
+  coinsAmount: number;
+  expiresAt: string;
+  reused?: boolean;
+}
+
+export async function acceptStarsTermsRemote(): Promise<string | null> {
+  assertWritableTelegramSession();
+  const supabase = getSupabaseClient();
+  const { data, error } = await supabase.rpc('accept_stars_terms');
+  if (error) {
+    throw await extractReadableSupabaseError(error, 'Could not save Terms agreement');
+  }
+  const res = (data ?? {}) as { starsTermsAcceptedAt?: unknown };
+  return typeof res.starsTermsAcceptedAt === 'string' ? res.starsTermsAcceptedAt : null;
+}
+
+export async function createStarInvoiceRemote(itemId: string): Promise<CreateStarInvoiceResponse> {
+  assertWritableTelegramSession();
+  const supabase = getSupabaseClient();
+  const initData = getTelegramInitData();
+  const { data, error } = await supabase.functions.invoke('create-star-invoice', {
+    body: { itemId, initData },
+    headers: initData ? { 'x-telegram-init-data': initData } : undefined,
+  });
+  if (error) {
+    throw await extractReadableSupabaseError(error, 'Could not start Telegram Stars payment');
+  }
+  const res = (data ?? {}) as Partial<CreateStarInvoiceResponse> & { error?: string };
+  if (!res.orderId || !res.invoiceLink) {
+    throw new Error(res.error || 'Could not create Telegram Stars invoice');
+  }
+  return res as CreateStarInvoiceResponse;
+}
+
+export async function checkStarOrderStatusRemote(orderId: string): Promise<{
+  order: StarOrderStatusSnapshot;
+  currentCoins: number | null;
+}> {
+  assertWritableTelegramSession();
+  const supabase = getSupabaseClient();
+  const initData = getTelegramInitData();
+  const { data, error } = await supabase.functions.invoke('star-payment-status', {
+    body: { action: 'check_order', orderId, initData },
+    headers: initData ? { 'x-telegram-init-data': initData } : undefined,
+  });
+  if (error) {
+    throw await extractReadableSupabaseError(error, 'Could not check payment status');
+  }
+  return data as { order: StarOrderStatusSnapshot; currentCoins: number | null };
+}
+
+export async function listUnnotifiedStarOrdersRemote(): Promise<{
+  orders: UnnotifiedStarOrder[];
+  currentCoins: number | null;
+}> {
+  if (isPreviewModeActive()) {
+    return { orders: [], currentCoins: null };
+  }
+  const supabase = getSupabaseClient();
+  const initData = getTelegramInitData();
+  const { data, error } = await supabase.functions.invoke('star-payment-status', {
+    body: { action: 'list_unnotified', initData },
+    headers: initData ? { 'x-telegram-init-data': initData } : undefined,
+  });
+  if (error) {
+    // Soft fallback to authenticated RPC if Edge Function isn't deployed yet
+    const rpcRes = await supabase.rpc('get_unnotified_star_orders');
+    if (rpcRes.error) {
+      return { orders: [], currentCoins: null };
+    }
+    const raw = (rpcRes.data ?? {}) as { orders?: UnnotifiedStarOrder[] };
+    return { orders: Array.isArray(raw.orders) ? raw.orders : [], currentCoins: null };
+  }
+  const res = (data ?? {}) as { orders?: UnnotifiedStarOrder[]; currentCoins?: number | null };
+  return {
+    orders: Array.isArray(res.orders) ? res.orders : [],
+    currentCoins: typeof res.currentCoins === 'number' ? res.currentCoins : null,
+  };
+}
+
+export async function markStarOrdersNotifiedRemote(orderIds: string[]): Promise<void> {
+  if (isPreviewModeActive() || orderIds.length === 0) return;
+  const supabase = getSupabaseClient();
+  const initData = getTelegramInitData();
+  const { error } = await supabase.functions.invoke('star-payment-status', {
+    body: { action: 'mark_notified', orderIds, initData },
+    headers: initData ? { 'x-telegram-init-data': initData } : undefined,
+  });
+  if (error) {
+    await supabase.rpc('mark_star_orders_notified', { p_order_ids: orderIds });
   }
 }

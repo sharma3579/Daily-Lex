@@ -60,14 +60,14 @@ test('SettingsScreen and ProfileScreen share ChooseAvatarSheet with active avata
   // ChooseAvatarSheet sorts the active owned avatar first
   assert.match(sheetSource, /sort\(\(a, b\) => \{[\s\S]*a\.id === activeAvatar[\s\S]*b\.id === activeAvatar/);
 
-  // Only owned non-Star-locked avatars appear in the picker
+  // Owned avatars (including Stars avatars once owned) appear in the picker; unowned ones stay excluded
   const starterOnly = getOwnedAvatarCatalog(['headset_boy', 'headset_girl']);
   assert.deepEqual(
     starterOnly.map((a) => a.id),
     ['headset_boy', 'headset_girl']
   );
 
-  const withBoughtAndLegacyOwl = getOwnedAvatarCatalog([
+  const withBoughtAndOwnedStars = getOwnedAvatarCatalog([
     'headset_boy',
     'headset_girl',
     'cyber_girl',
@@ -75,8 +75,8 @@ test('SettingsScreen and ProfileScreen share ChooseAvatarSheet with active avata
     'dragon_knight',
   ]);
   assert.deepEqual(
-    withBoughtAndLegacyOwl.map((a) => a.id),
-    ['headset_boy', 'headset_girl', 'cyber_girl']
+    withBoughtAndOwnedStars.map((a) => a.id),
+    ['headset_boy', 'headset_girl', 'cyber_girl', 'owl', 'dragon_knight']
   );
 });
 
@@ -132,6 +132,14 @@ test('SettingsScreen renders Feedback / Report row wired to the single FEEDBACK_
   const aboutIdx = source.indexOf('id="about-heading"');
   const feedbackReportIdx = source.indexOf('data-testid="settings-feedback-report-row"');
   assert.ok(howToPlayIdx !== -1 && aboutIdx > howToPlayIdx && feedbackReportIdx > aboutIdx);
+
+  // Verify old Send Feedback row and its popup content/config are removed
+  assert.doesNotMatch(source, /Send Feedback/);
+  assert.doesNotMatch(source, /settings-feedback-row/);
+  assert.doesNotMatch(source, /Message on Telegram/);
+  assert.doesNotMatch(source, /feedbackUrl/);
+  assert.match(source, /data-testid="settings-privacy-row"/);
+  assert.match(source, /data-testid="settings-terms-row"[\s\S]*?rounded-b-\[12px\]/);
 });
 
 test('openTelegramLinkOrWindow routes Feedback / Report via openTelegramLink and falls back to window.open', () => {

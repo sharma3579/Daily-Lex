@@ -18,9 +18,20 @@ import {
   sortStoreAvatars,
   sortStoreThemes,
 } from '../game/storeCatalog';
+import {
+  STAR_COIN_PACKS,
+  StarCatalogItem,
+  getStarCatalogItem,
+} from '../game/starPayments';
 import { StorePurchaseError } from '../game/statsManager';
+import {
+  checkStarOrderStatusRemote,
+  createStarInvoiceRemote,
+} from '../services/supabase/dailylexApi';
+import { openTelegramInvoice } from '../services/telegram/telegramApp';
 import { CoinIcon } from './CoinIcon';
 import { PlayerAvatar } from './PlayerAvatar';
+import { StarsTermsModal } from './StarsTermsModal';
 
 import {
   StorePurchaseItemKind,
@@ -60,6 +71,12 @@ interface StoreScreenProps {
   onPurchaseStreakFreeze: () => Promise<PurchaseResult> | PurchaseResult;
   onPurchaseCoinPack?: (packId: string) => Promise<PurchaseResult> | PurchaseResult;
   onInsufficientCoins?: (needed: number, current: number) => void;
+  paymentsEnabled?: boolean;
+  starsTermsAcceptedAt?: string | null;
+  isPreviewMode?: boolean;
+  onPreviewBlocked?: () => void;
+  onAcceptStarsTerms?: () => Promise<boolean>;
+  onRefreshStarOrders?: () => Promise<void>;
 }
 
 export function StoreScreen({
@@ -77,15 +94,43 @@ export function StoreScreen({
   onPurchaseStreakFreeze,
   onPurchaseCoinPack: _onPurchaseCoinPack,
   onInsufficientCoins,
+  paymentsEnabled = false,
+  starsTermsAcceptedAt = null,
+  isPreviewMode = false,
+  onPreviewBlocked,
+  onAcceptStarsTerms,
+  onRefreshStarOrders,
 }: StoreScreenProps) {
   const [notice, setNotice] = useState<string | null>(null);
   const [pendingPurchase, setPendingPurchase] = useState<PendingPurchase | null>(null);
   const [purchaseStep, setPurchaseStep] = useState<StorePurchaseModalStep>('confirm');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [pendingStarItemId, setPendingStarItemId] = useState<string | null>(null);
+  const [termsModalItem, setTermsModalItem] = useState<StarCatalogItem | null>(null);
+  const [isAcceptingTerms, setIsAcceptingTerms] = useState(false);
+  const [statusCheckOrder, setStatusCheckOrder] = useState<{
+    orderId: string;
+    itemTitle: string;
+  } | null>(null);
+  const [isCheckingStatus, setIsCheckingStatus] = useState(false);
+  const [slowNetworkHint, setSlowNetworkHint] = useState(false);
   const purchaseLockRef = useRef(false);
+  const starLockRef = useRef(false);
+  const slowTimerRef = useRef<number | null>(null);
   const noticeTimerRef = useRef<number | null>(null);
   const coinPacksRef = useRef<HTMLElement | null>(null);
   const streakProtectionRef = useRef<HTMLElement | null>(null);
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      if (slowTimerRef.current !== null) {
+        window.clearTimeout(slowTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (!focusSection) return;
@@ -172,6 +217,148 @@ export function StoreScreen({
     } finally {
       purchaseLockRef.current = false;
       setIsSubmitting(false);
+    }
+  };
+
+  const clearSlowTimer = () => {
+    if (slowTimerRef.current !== null) {
+      window.clearTimeout(slowTimerRef.current);
+      slowTimerRef.current = null;
+    }
+    setSlowNetworkHint(false);
+  };
+
+  const pollOrderDelivery = async (
+    orderId: string,
+    itemTitle: string,
+    delaysMs: number[] = [0, 1500, 3000, 6000]
+  ): Promise<boolean> => {
+    for (const delay of delaysMs) {
+      if (!isMountedRef.current) return false;
+      if (delay > 0) {
+        await new Promise<void>((resolve) => window.setTimeout(resolve, delay));
+      }
+      if (!isMountedRef.current) return false;
+      try {
+        const res = await checkStarOrderStatusRemote(orderId);
+        if (res.order.status === 'delivered') {
+          setStatusCheckOrder(null);
+          await onRefreshStarOrders?.();
+          return true;
+        }
+        if (res.order.status === 'refunded' || res.order.status === 'failed' || res.order.status === 'cancelled') {
+          setStatusCheckOrder(null);
+          showNotice('Payment could not be completed. Please try again.');
+          return false;
+        }
+      } catch {
+        // Keep polling gracefully on transient network failure
+      }
+    }
+    if (isMountedRef.current) {
+      setStatusCheckOrder({ orderId, itemTitle });
+      showNotice('Payment is confirming. Tap Check payment status.');
+    }
+    return false;
+  };
+
+  const startStarInvoiceFlow = async (item: StarCatalogItem) => {
+    if (starLockRef.current || pendingStarItemId) return;
+    starLockRef.current = true;
+    setPendingStarItemId(item.itemId);
+    setSlowNetworkHint(false);
+    if (slowTimerRef.current !== null) {
+      window.clearTimeout(slowTimerRef.current);
+    }
+    slowTimerRef.current = window.setTimeout(() => {
+      if (isMountedRef.current) setSlowNetworkHint(true);
+    }, 8000);
+
+    try {
+      const invoice = await createStarInvoiceRemote(item.itemId);
+      clearSlowTimer();
+      setStatusCheckOrder({ orderId: invoice.orderId, itemTitle: item.title });
+
+      const invoiceStatus = await openTelegramInvoice(invoice.invoiceLink);
+      if (!isMountedRef.current) return;
+
+      if (invoiceStatus === 'cancelled') {
+        setStatusCheckOrder(null);
+        showNotice('Payment cancelled. No Stars were charged.');
+        return;
+      }
+      if (invoiceStatus === 'failed') {
+        setStatusCheckOrder(null);
+        showNotice('Payment could not be completed. Please try again.');
+        return;
+      }
+      // For 'paid', 'pending', or 'unavailable': NEVER credit locally — verify with server only
+      await pollOrderDelivery(invoice.orderId, item.title);
+    } catch (err) {
+      clearSlowTimer();
+      const rawMsg = err instanceof Error ? err.message.toLowerCase() : '';
+      if (rawMsg.includes('already_owned') || rawMsg.includes('already own')) {
+        showNotice('Already owned');
+      } else if (rawMsg.includes('payments_disabled') || rawMsg.includes('coming soon')) {
+        showNotice('Payments are not enabled yet.');
+      } else {
+        showNotice('Could not start payment. Please try again.');
+      }
+    } finally {
+      clearSlowTimer();
+      starLockRef.current = false;
+      if (isMountedRef.current) setPendingStarItemId(null);
+    }
+  };
+
+  const handleRequestStarPurchase = (item: StarCatalogItem) => {
+    if (isPreviewMode) {
+      onPreviewBlocked?.();
+      return;
+    }
+    if (!paymentsEnabled) {
+      showNotice('Coming soon with Telegram Stars.');
+      return;
+    }
+    if (starLockRef.current || pendingStarItemId) return;
+    if (!starsTermsAcceptedAt) {
+      setTermsModalItem(item);
+      return;
+    }
+    void startStarInvoiceFlow(item);
+  };
+
+  const handleConfirmTermsAndBuy = async () => {
+    if (!termsModalItem || isAcceptingTerms) return;
+    setIsAcceptingTerms(true);
+    try {
+      const ok = onAcceptStarsTerms ? await onAcceptStarsTerms() : false;
+      if (!ok) {
+        showNotice('Could not save Terms agreement. Please try again.');
+        return;
+      }
+      const nextItem = termsModalItem;
+      setTermsModalItem(null);
+      await startStarInvoiceFlow(nextItem);
+    } finally {
+      if (isMountedRef.current) setIsAcceptingTerms(false);
+    }
+  };
+
+  const handleManualStatusCheck = async () => {
+    if (!statusCheckOrder || isCheckingStatus) return;
+    setIsCheckingStatus(true);
+    try {
+      const delivered = await pollOrderDelivery(
+        statusCheckOrder.orderId,
+        statusCheckOrder.itemTitle,
+        [0]
+      );
+      if (!delivered && isMountedRef.current) {
+        showNotice('Still waiting for Telegram confirmation.');
+      }
+    } finally {
+      if (isMountedRef.current) setIsCheckingStatus(false);
     }
   };
 
@@ -379,7 +566,7 @@ export function StoreScreen({
             </div>
           </section>
 
-          {/* 2. Coin Packs (Coming Soon — disabled until real payment is connected) */}
+          {/* 2. Coin Packs (Master-switched: 3 Stars packs when ON, Coming Soon when OFF) */}
           <section
             ref={coinPacksRef}
             aria-labelledby="coins-heading"
@@ -393,32 +580,108 @@ export function StoreScreen({
                 Coin Packs
               </h2>
               <span className="font-home-body text-[12px] leading-[16px] font-semibold text-[#A3ABC4]">
-                Coming Soon
+                {paymentsEnabled ? 'Telegram Stars' : 'Coming Soon'}
               </span>
             </div>
-            <div className="grid grid-cols-2 gap-2">
-              {COIN_PACKS.map((pack) => (
+
+            {statusCheckOrder && (
+              <div
+                data-testid="star-status-check-banner"
+                className="p-3 rounded-[14px] bg-[#171F33]/90 border border-[#FFB95F]/45 flex items-center justify-between gap-2"
+              >
+                <span className="font-home-body text-[12px] leading-[16px] text-[#EEF0FF] truncate">
+                  Checking {statusCheckOrder.itemTitle}
+                </span>
                 <button
-                  key={pack.id}
                   type="button"
-                  disabled
-                  aria-disabled="true"
-                  data-testid={`coin-pack-${pack.coins}`}
-                  aria-label={`${pack.coins.toLocaleString('en-US')} coins pack, coming soon`}
-                  className="relative min-h-[56px] p-3 rounded-[16px] bg-[#131B2E]/70 border border-[#283044]/80 flex items-center justify-between gap-2 opacity-80 cursor-not-allowed select-none"
+                  data-testid="star-check-status-btn"
+                  disabled={isCheckingStatus}
+                  onClick={() => void handleManualStatusCheck()}
+                  className="shrink-0 min-h-[36px] px-3 rounded-[10px] bg-[#222A3D] hover:bg-[#2D3449] border border-[#FFB95F]/45 text-[#FFB95F] font-home-body text-[12px] font-semibold transition-colors cursor-pointer disabled:opacity-60"
                 >
-                  <div className="flex items-center gap-2 min-w-0">
-                    <CoinIcon className="w-5 h-5 shrink-0 opacity-85" />
-                    <span className="font-home-mono text-[14px] leading-[18px] font-bold text-[#EEF0FF]/90 tabular-nums">
-                      {pack.coins.toLocaleString('en-US')}
-                    </span>
-                  </div>
-                  <span className="font-home-body text-[11px] leading-[15px] font-semibold text-[#A3ABC4] whitespace-nowrap">
-                    Coming Soon
-                  </span>
+                  {isCheckingStatus ? 'Checking...' : 'Check payment status'}
                 </button>
-              ))}
-            </div>
+              </div>
+            )}
+
+            {slowNetworkHint && pendingStarItemId && (
+              <p
+                role="status"
+                data-testid="star-slow-network-note"
+                className="font-home-body text-[12px] leading-[16px] text-[#FFB95F]"
+              >
+                Taking longer than usual. Please wait a moment without tapping again.
+              </p>
+            )}
+
+            {paymentsEnabled ? (
+              <div className="grid grid-cols-1 gap-2" data-testid="star-coin-packs-list">
+                {STAR_COIN_PACKS.map((pack) => {
+                  const isBusy = pendingStarItemId === pack.itemId;
+                  return (
+                    <button
+                      key={pack.itemId}
+                      type="button"
+                      disabled={pendingStarItemId !== null}
+                      data-testid={`coin-pack-${pack.coinsAmount}`}
+                      aria-label={`Buy ${pack.coinsAmount.toLocaleString('en-US')} coins for ${pack.starsAmount} Stars`}
+                      onClick={() => handleRequestStarPurchase(pack)}
+                      className={`relative min-h-[58px] px-3.5 py-2.5 rounded-[16px] bg-[#171F33]/85 hover:bg-[#222A3D] border ${
+                        pack.bestValue ? 'border-[#4EDEA3]/55' : 'border-[#283044]'
+                      } flex items-center justify-between gap-2 transition-all active:scale-[0.99] cursor-pointer disabled:opacity-65 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3]`}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <CoinIcon className="w-5 h-5 shrink-0" />
+                        <div className="flex flex-col items-start min-w-0">
+                          <span className="font-home-mono text-[15px] leading-[19px] font-bold text-[#EEF0FF] tabular-nums">
+                            {pack.coinsAmount.toLocaleString('en-US')} Coins
+                          </span>
+                          {pack.bestValue && (
+                            <span className="font-home-body text-[11px] leading-[14px] font-semibold text-[#4EDEA3]">
+                              Popular pack
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <span className="inline-flex items-center gap-1.5 min-w-[78px] justify-center px-3 py-1.5 rounded-full bg-[#222A3D] border border-[#FFB95F]/40 font-home-mono text-[13px] font-bold text-[#FFB95F] tabular-nums shrink-0">
+                        {isBusy ? (
+                          <span className="font-home-body text-[12px]">Opening...</span>
+                        ) : (
+                          <>
+                            <Star className="w-3.5 h-3.5 fill-[#FFB95F] text-[#FFB95F] shrink-0" aria-hidden="true" />
+                            <span>{pack.starsAmount}</span>
+                          </>
+                        )}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 gap-2">
+                {COIN_PACKS.map((pack) => (
+                  <button
+                    key={pack.id}
+                    type="button"
+                    disabled
+                    aria-disabled="true"
+                    data-testid={`coin-pack-${pack.coins}`}
+                    aria-label={`${pack.coins.toLocaleString('en-US')} coins pack, coming soon`}
+                    className="relative min-h-[56px] p-3 rounded-[16px] bg-[#131B2E]/70 border border-[#283044]/80 flex items-center justify-between gap-2 opacity-80 cursor-not-allowed select-none"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <CoinIcon className="w-5 h-5 shrink-0 opacity-85" />
+                      <span className="font-home-mono text-[14px] leading-[18px] font-bold text-[#EEF0FF]/90 tabular-nums">
+                        {pack.coins.toLocaleString('en-US')}
+                      </span>
+                    </div>
+                    <span className="font-home-body text-[11px] leading-[15px] font-semibold text-[#A3ABC4] whitespace-nowrap">
+                      Coming Soon
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
           </section>
 
           {/* 3. Streak Protection */}
@@ -488,9 +751,10 @@ export function StoreScreen({
               {sortStoreAvatars(profile.ownedAvatars).map((avatar) => {
                 const isStarsLocked = Boolean(avatar.starsLocked || avatar.currency === 'stars');
                 const isOwned =
-                  !isStarsLocked &&
-                  (FREE_STARTER_AVATAR_IDS.includes(avatar.id) ||
-                    profile.ownedAvatars.includes(avatar.id));
+                  FREE_STARTER_AVATAR_IDS.includes(avatar.id) ||
+                  profile.ownedAvatars.includes(avatar.id);
+                const starCatalogItem = isStarsLocked ? getStarCatalogItem(avatar.id) : null;
+                const isStarBusy = isStarsLocked && pendingStarItemId === avatar.id;
 
                 if (isOwned) {
                   return (
@@ -516,15 +780,24 @@ export function StoreScreen({
                   <button
                     key={avatar.id}
                     type="button"
+                    disabled={isStarsLocked && pendingStarItemId !== null}
                     data-testid={`avatar-card-${avatar.id}`}
                     aria-label={
                       isStarsLocked
-                        ? `Locked ${avatar.name} avatar, ${avatar.starsPrice ?? 0} Stars, coming soon`
+                        ? paymentsEnabled
+                          ? `Buy ${avatar.name} avatar for ${avatar.starsPrice ?? 0} Stars`
+                          : `Locked ${avatar.name} avatar, ${avatar.starsPrice ?? 0} Stars, coming soon`
                         : `Locked ${avatar.name} avatar, ${avatar.price} coins`
                     }
                     onClick={() => {
                       if (isStarsLocked) {
-                        showNotice('Coming soon with Telegram Stars.');
+                        if (!paymentsEnabled) {
+                          showNotice('Coming soon with Telegram Stars.');
+                          return;
+                        }
+                        if (starCatalogItem) {
+                          handleRequestStarPurchase(starCatalogItem);
+                        }
                         return;
                       }
                       requestCoinPurchase({
@@ -537,7 +810,7 @@ export function StoreScreen({
                         onConfirm: () => onPurchaseAvatar(avatar.id),
                       });
                     }}
-                    className="p-2 rounded-[16px] bg-[#171F33]/80 border border-[#283044] hover:bg-[#222A3D] flex flex-col items-center justify-center gap-1.5 min-h-[84px] transition-all active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3]"
+                    className="p-2 rounded-[16px] bg-[#171F33]/80 border border-[#283044] hover:bg-[#222A3D] flex flex-col items-center justify-center gap-1.5 min-h-[84px] transition-all active:scale-95 cursor-pointer disabled:opacity-65 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3]"
                   >
                     <div className="relative">
                       <PlayerAvatar
@@ -556,11 +829,17 @@ export function StoreScreen({
                         data-testid={`avatar-stars-badge-${avatar.id}`}
                         className="inline-flex items-center gap-1 font-home-mono text-[12px] leading-[16px] font-semibold text-[#FFB95F] tabular-nums"
                       >
-                        <Star
-                          className="w-3.5 h-3.5 fill-[#FFB95F] text-[#FFB95F] shrink-0"
-                          aria-hidden="true"
-                        />
-                        <span>{avatar.starsPrice}</span>
+                        {isStarBusy ? (
+                          <span className="font-home-body text-[11px]">...</span>
+                        ) : (
+                          <>
+                            <Star
+                              className="w-3.5 h-3.5 fill-[#FFB95F] text-[#FFB95F] shrink-0"
+                              aria-hidden="true"
+                            />
+                            <span>{avatar.starsPrice}</span>
+                          </>
+                        )}
                       </span>
                     ) : (
                       <span className="font-home-mono text-[12px] leading-[16px] font-semibold text-[#FFB95F] tabular-nums">
@@ -672,6 +951,18 @@ export function StoreScreen({
               : undefined
           }
           onClose={closePurchaseModal}
+        />
+      )}
+
+      {termsModalItem && (
+        <StarsTermsModal
+          itemName={termsModalItem.title}
+          starsAmount={termsModalItem.starsAmount}
+          isSubmitting={isAcceptingTerms}
+          onConfirm={() => void handleConfirmTermsAndBuy()}
+          onClose={() => {
+            if (!isAcceptingTerms) setTermsModalItem(null);
+          }}
         />
       )}
     </div>

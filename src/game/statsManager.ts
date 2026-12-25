@@ -589,7 +589,7 @@ export function selectAvatar(
   avatarId: AvatarId
 ): { nextProfile: UserStatsRecord; success: boolean } {
   const avatar = getAvatarDefinition(avatarId);
-  if (!avatar || avatar.starsLocked || avatar.currency === 'stars') {
+  if (!avatar) {
     return { nextProfile: profile, success: false };
   }
   if (!profile.ownedAvatars.includes(avatarId)) {

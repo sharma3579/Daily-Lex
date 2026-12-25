@@ -56,19 +56,23 @@ import {
 } from '../services/preview/previewMode';
 import { isSupabaseConfigured } from '../services/supabase/client';
 import { normalizePublicUid } from '../game/publicUid';
+import type { UnnotifiedStarOrder } from '../game/starPayments';
 import {
   DailyRemoteSessionState,
   InvitesOverviewResponse,
   RawPlayerRow,
   SubmitDailyGuessResponse,
+  acceptStarsTermsRemote,
   authenticateWithTelegram,
   claimDailyRewardRemote,
   claimProgressionRewardsRemote,
   equipCosmeticRemote,
   fetchMyInvites,
   fetchPlayerBootstrap,
+  listUnnotifiedStarOrdersRemote,
   mapRawPlayerToProfile,
   markInviteNotificationsSeenRemote,
+  markStarOrdersNotifiedRemote,
   purchaseStoreItemRemote,
   recordPracticeActionRemote,
   submitDailyGuessRemote,
@@ -231,6 +235,9 @@ export function useDailyLexState() {
     useState<InviterJoinedNotification | null>(null);
   const [isPreviewMode, setIsPreviewMode] = useState<boolean>(false);
   const [previewBlockedMessage, setPreviewBlockedMessage] = useState<string | null>(null);
+  const [paymentsEnabled, setPaymentsEnabled] = useState<boolean>(false);
+  const [starsTermsAcceptedAt, setStarsTermsAcceptedAt] = useState<string | null>(null);
+  const [unnotifiedStarOrders, setUnnotifiedStarOrders] = useState<UnnotifiedStarOrder[]>([]);
 
   const playerIdRef = useRef<string | null>(null);
   const rawProfileRef = useRef<UserStatsRecord>(rawProfile);
@@ -323,6 +330,60 @@ export function useDailyLexState() {
       });
     }
   }, []);
+
+  const refreshStarOrdersAndProfile = useCallback(async () => {
+    if (previewModeRef.current || authStatusRef.current !== 'authenticated') return;
+    if (isDeviceOffline()) return;
+    try {
+      const res = await listUnnotifiedStarOrdersRemote();
+      if (res.orders.length > 0) {
+        setUnnotifiedStarOrders(res.orders);
+        // Refresh bootstrap so coins and owned avatars immediately reflect delivered orders
+        const bootstrap = await fetchPlayerBootstrap(getDailyPuzzleInfo().dateKey);
+        setPaymentsEnabled(Boolean(bootstrap.paymentsEnabled));
+        setStarsTermsAcceptedAt(bootstrap.starsTermsAcceptedAt ?? null);
+        persistProfileLocally(bootstrap.profile);
+      } else if (typeof res.currentCoins === 'number') {
+        const current = rawProfileRef.current;
+        if (current.coins !== res.currentCoins) {
+          const bootstrap = await fetchPlayerBootstrap(getDailyPuzzleInfo().dateKey);
+          setPaymentsEnabled(Boolean(bootstrap.paymentsEnabled));
+          setStarsTermsAcceptedAt(bootstrap.starsTermsAcceptedAt ?? null);
+          persistProfileLocally(bootstrap.profile);
+        }
+      }
+    } catch {
+      // Non-fatal recovery check; retries on next open/resume
+    }
+  }, [persistProfileLocally]);
+
+  const dismissUnnotifiedStarOrders = useCallback((orderIds?: string[]) => {
+    setUnnotifiedStarOrders((prev) => {
+      const idsToMark = orderIds && orderIds.length > 0 ? orderIds : prev.map((o) => o.orderId);
+      if (idsToMark.length > 0 && !previewModeRef.current && authStatusRef.current === 'authenticated') {
+        void markStarOrdersNotifiedRemote(idsToMark).catch(() => {
+          // Non-fatal; will retry on next open
+        });
+      }
+      if (!orderIds || orderIds.length === 0) return [];
+      const markSet = new Set(orderIds);
+      return prev.filter((o) => !markSet.has(o.orderId));
+    });
+  }, []);
+
+  const acceptStarsTerms = useCallback(async (): Promise<boolean> => {
+    if (previewModeRef.current) {
+      notifyPreviewBlocked();
+      return false;
+    }
+    try {
+      const acceptedAt = await acceptStarsTermsRemote();
+      setStarsTermsAcceptedAt(acceptedAt ?? new Date().toISOString());
+      return true;
+    } catch {
+      return false;
+    }
+  }, [notifyPreviewBlocked]);
 
   const refreshInvites = useCallback(async () => {
     if (previewModeRef.current) {
@@ -696,6 +757,9 @@ export function useDailyLexState() {
         setInvitesOverview(buildPreviewInvitesOverview());
         setInviteWelcomeCoins(null);
         setInviterJoinedNotification(null);
+        setPaymentsEnabled(false);
+        setStarsTermsAcceptedAt(null);
+        setUnnotifiedStarOrders([]);
         setSaveFailedModalOpen(false);
         setAuthStatus('authenticated');
         authStatusRef.current = 'authenticated';
@@ -727,6 +791,8 @@ export function useDailyLexState() {
           displayName: bootstrap.displayName || authRes.displayName || 'Player',
         });
         setInviteCode(bootstrap.inviteSummary.inviteCode);
+        setPaymentsEnabled(Boolean(bootstrap.paymentsEnabled));
+        setStarsTermsAcceptedAt(bootstrap.starsTermsAcceptedAt ?? null);
         if (
           bootstrap.inviteSummary.pendingInviterCoins > 0 &&
           bootstrap.inviteSummary.pendingInviterCount > 0
@@ -746,6 +812,7 @@ export function useDailyLexState() {
         );
         setAuthStatus('authenticated');
         authStatusRef.current = 'authenticated';
+        void refreshStarOrdersAndProfile();
       } catch (err) {
         const message =
           err instanceof Error && err.message
@@ -761,11 +828,14 @@ export function useDailyLexState() {
         setInvitesOverview(null);
         setInviteWelcomeCoins(null);
         setInviterJoinedNotification(null);
+        setPaymentsEnabled(false);
+        setStarsTermsAcceptedAt(null);
+        setUnnotifiedStarOrders([]);
         setAuthStatus('error');
         setAuthError(message);
       }
     },
-    [hydrateBootstrapState]
+    [hydrateBootstrapState, refreshStarOrdersAndProfile]
   );
 
   useEffect(() => {
@@ -778,9 +848,17 @@ export function useDailyLexState() {
 
     const handleOnline = () => {
       void flushPendingSyncQueue({ interactive: false });
+      void refreshStarOrdersAndProfile();
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        void refreshStarOrdersAndProfile();
+      }
     };
 
     window.addEventListener('online', handleOnline);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
 
     const intervalId =
       pendingSyncCount > 0
@@ -793,11 +871,12 @@ export function useDailyLexState() {
 
     return () => {
       window.removeEventListener('online', handleOnline);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
       if (intervalId !== null) {
         window.clearInterval(intervalId);
       }
     };
-  }, [authStatus, pendingSyncCount, flushPendingSyncQueue]);
+  }, [authStatus, pendingSyncCount, flushPendingSyncQueue, refreshStarOrdersAndProfile]);
 
   const refreshForDate = useCallback(
     async (
@@ -827,6 +906,8 @@ export function useDailyLexState() {
           telegramId: bootstrap.telegramId,
           displayName: bootstrap.displayName || 'Player',
         });
+        setPaymentsEnabled(Boolean(bootstrap.paymentsEnabled));
+        setStarsTermsAcceptedAt(bootstrap.starsTermsAcceptedAt ?? null);
         if (bootstrap.inviteSummary.inviteCode) {
           setInviteCode(bootstrap.inviteSummary.inviteCode);
         }
@@ -1793,5 +1874,11 @@ export function useDailyLexState() {
     equipAvatar,
     purchaseStreakFreeze,
     purchaseCoinPack,
+    paymentsEnabled,
+    starsTermsAcceptedAt,
+    unnotifiedStarOrders,
+    acceptStarsTerms,
+    refreshStarOrdersAndProfile,
+    dismissUnnotifiedStarOrders,
   };
 }

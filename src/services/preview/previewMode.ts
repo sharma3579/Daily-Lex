@@ -209,6 +209,8 @@ export function buildPreviewBootstrapState(dateKey: string): MappedBootstrapStat
       pendingInviterCoins: 0,
       pendingInviterCount: 0,
     },
+    paymentsEnabled: false,
+    starsTermsAcceptedAt: null,
   };
 }
 

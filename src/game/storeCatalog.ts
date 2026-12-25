@@ -395,10 +395,10 @@ export function sortStoreAvatars(
   const owned: AvatarDefinition[] = [];
 
   for (const avatar of AVATAR_CATALOG) {
-    if (avatar.starsLocked || avatar.currency === 'stars') {
-      starLocked.push(avatar);
-    } else if (ownedSet.has(avatar.id)) {
+    if (ownedSet.has(avatar.id)) {
       owned.push(avatar);
+    } else if (avatar.starsLocked || avatar.currency === 'stars') {
+      starLocked.push(avatar);
     } else {
       unownedCoin.push(avatar);
     }
@@ -410,12 +410,7 @@ export function sortStoreAvatars(
 export function getOwnedAvatarCatalog(
   ownedAvatars: readonly AvatarId[]
 ): AvatarDefinition[] {
-  return AVATAR_CATALOG.filter(
-    (avatar) =>
-      !avatar.starsLocked &&
-      avatar.currency !== 'stars' &&
-      ownedAvatars.includes(avatar.id)
-  );
+  return AVATAR_CATALOG.filter((avatar) => ownedAvatars.includes(avatar.id));
 }
 
 export const DEFAULT_THEME_ID: BoardThemeId = 'midnight';

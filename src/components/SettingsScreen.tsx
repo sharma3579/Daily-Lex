@@ -59,7 +59,7 @@ interface SettingsScreenProps {
   onNavigateStore: () => void;
 }
 
-type AboutSheetKind = 'privacy' | 'terms' | 'feedback' | null;
+type AboutSheetKind = 'privacy' | 'terms' | null;
 
 function SettingsSwitch({
   checked,
@@ -121,19 +121,6 @@ const ABOUT_SHEET_CONTENT: Record<
     ],
     ctaLabel: 'Community Guidelines on Telegram',
     url: SETTINGS_LINKS_CONFIG.termsUrl,
-  },
-  feedback: {
-    title: 'Send Feedback',
-    paragraphs: SETTINGS_LINKS_CONFIG.telegramChannelHandle
-      ? [
-          'Have a word suggestion, bug report, or feature idea? Reach out to the DailyLex team directly on our official Telegram channel.',
-          `Channel: ${SETTINGS_LINKS_CONFIG.telegramChannelHandle}`,
-        ]
-      : [
-          'Have a word suggestion, bug report, or feature idea? Reach out to the DailyLex team directly on our official Telegram channel.',
-        ],
-    ctaLabel: 'Message on Telegram',
-    url: SETTINGS_LINKS_CONFIG.feedbackUrl,
   },
 };
 
@@ -896,25 +883,10 @@ export function SettingsScreen({
                   telegramHaptics.tap();
                   setActiveAboutSheet('terms');
                 }}
-                className="w-full flex items-center justify-between gap-3 px-4 py-3 min-h-[48px] hover:bg-[#222A3D]/60 transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3]"
-              >
-                <span className="font-home-body text-[14px] leading-[20px] font-medium text-[#EEF0FF]">
-                  Terms of Use
-                </span>
-                <ChevronRight className="w-[18px] h-[18px] text-[#A3ABC4]" aria-hidden="true" />
-              </button>
-
-              <button
-                type="button"
-                data-testid="settings-feedback-row"
-                onClick={() => {
-                  telegramHaptics.tap();
-                  setActiveAboutSheet('feedback');
-                }}
                 className="w-full flex items-center justify-between gap-3 px-4 py-3 min-h-[48px] hover:bg-[#222A3D]/60 rounded-b-[12px] transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3]"
               >
                 <span className="font-home-body text-[14px] leading-[20px] font-medium text-[#EEF0FF]">
-                  Send Feedback
+                  Terms of Use
                 </span>
                 <ChevronRight className="w-[18px] h-[18px] text-[#A3ABC4]" aria-hidden="true" />
               </button>
@@ -1128,7 +1100,7 @@ export function SettingsScreen({
           </div>
         )}
 
-        {/* About Info Sheet Modal (Privacy Policy / Terms of Use / Send Feedback) */}
+        {/* About Info Sheet Modal (Privacy Policy / Terms of Use) */}
         {activeAboutContent && (
           <div
             role="dialog"
