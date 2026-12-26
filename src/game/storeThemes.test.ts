@@ -131,7 +131,7 @@ test('StoreScreen keeps Board Themes visible, renders owned themes as inert fade
 test('SettingsScreen shows only owned themes via getOwnedThemeCatalog with Active first and closes on switch', () => {
   const settingsSource = readProjectFile('src/components/SettingsScreen.tsx');
   const pickerStart = settingsSource.indexOf('data-testid="theme-picker-modal"');
-  const pickerEnd = settingsSource.indexOf('{activeAboutContent &&', pickerStart);
+  const pickerEnd = settingsSource.indexOf('      </div>\n    </div>', pickerStart);
   assert.ok(pickerStart !== -1 && pickerEnd > pickerStart);
   const pickerSection = settingsSource.slice(pickerStart, pickerEnd);
 

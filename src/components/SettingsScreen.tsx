@@ -27,8 +27,10 @@ import {
   CORRECT_SWATCHES,
   FEEDBACK_BOT_URL,
   MISPLACED_SWATCHES,
+  PRIVACY_URL,
   REMINDER_TIME_OPTIONS,
   SETTINGS_LINKS_CONFIG,
+  TERMS_URL,
   SettingsPreferences,
   TileColorCategory,
   TileSwatchId,
@@ -58,8 +60,6 @@ interface SettingsScreenProps {
   onNavigateLeaderboard: () => void;
   onNavigateStore: () => void;
 }
-
-type AboutSheetKind = 'privacy' | 'terms' | null;
 
 function SettingsSwitch({
   checked,
@@ -95,35 +95,6 @@ function SettingsSwitch({
   );
 }
 
-const ABOUT_SHEET_CONTENT: Record<
-  Exclude<AboutSheetKind, null>,
-  {
-    title: string;
-    paragraphs: readonly string[];
-    ctaLabel: string;
-    url: string;
-  }
-> = {
-  privacy: {
-    title: 'Privacy Policy',
-    paragraphs: [
-      'DailyLex stores your puzzle progress, preferences, streaks, and leaderboard scores locally on your device so your game stays fast and works reliably.',
-      'Your display name and avatar preference are read from your Telegram Mini App profile when available, and puzzle answers are never exposed on shared scorecards.',
-    ],
-    ctaLabel: 'Open DailyLex Channel',
-    url: SETTINGS_LINKS_CONFIG.privacyUrl,
-  },
-  terms: {
-    title: 'Terms of Use',
-    paragraphs: [
-      'DailyLex provides one synchronized Daily Challenge per day alongside unlimited Practice Mode rounds for personal entertainment.',
-      'Please play fairly without automated solvers so the Daily Leaderboard remains fun and competitive for everyone.',
-    ],
-    ctaLabel: 'Community Guidelines on Telegram',
-    url: SETTINGS_LINKS_CONFIG.termsUrl,
-  },
-};
-
 export function SettingsScreen({
   profile,
   preferences,
@@ -138,7 +109,6 @@ export function SettingsScreen({
 }: SettingsScreenProps) {
   const [showAvatarPicker, setShowAvatarPicker] = useState(false);
   const [showThemePicker, setShowThemePicker] = useState(false);
-  const [activeAboutSheet, setActiveAboutSheet] = useState<AboutSheetKind>(null);
   const [toast, setToast] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
 
@@ -151,12 +121,11 @@ export function SettingsScreen({
   }, []);
 
   useEffect(() => {
-    if (!showThemePicker && !activeAboutSheet && howToPlayView === 'closed') return;
+    if (!showThemePicker && howToPlayView === 'closed') return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (showThemePicker || activeAboutSheet) {
+        if (showThemePicker) {
           setShowThemePicker(false);
-          setActiveAboutSheet(null);
         } else if (howToPlayView === 'list') {
           onChangeHowToPlayView('closed');
         } else if (howToPlayView !== 'closed') {
@@ -166,7 +135,7 @@ export function SettingsScreen({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [showThemePicker, activeAboutSheet, howToPlayView, onChangeHowToPlayView]);
+  }, [showThemePicker, howToPlayView, onChangeHowToPlayView]);
 
   const showToast = (message: string) => {
     setToast(message);
@@ -215,8 +184,6 @@ export function SettingsScreen({
         : 'Share style: Image plus emoji text'
     );
   };
-
-  const activeAboutContent = activeAboutSheet ? ABOUT_SHEET_CONTENT[activeAboutSheet] : null;
 
   if (howToPlayView !== 'closed') {
     return (
@@ -866,7 +833,7 @@ export function SettingsScreen({
                 data-testid="settings-privacy-row"
                 onClick={() => {
                   telegramHaptics.tap();
-                  setActiveAboutSheet('privacy');
+                  openTelegramOrExternalLink(PRIVACY_URL);
                 }}
                 className="w-full flex items-center justify-between gap-3 px-4 py-3 min-h-[48px] hover:bg-[#222A3D]/60 transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3]"
               >
@@ -881,7 +848,7 @@ export function SettingsScreen({
                 data-testid="settings-terms-row"
                 onClick={() => {
                   telegramHaptics.tap();
-                  setActiveAboutSheet('terms');
+                  openTelegramOrExternalLink(TERMS_URL);
                 }}
                 className="w-full flex items-center justify-between gap-3 px-4 py-3 min-h-[48px] hover:bg-[#222A3D]/60 rounded-b-[12px] transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3]"
               >
@@ -1096,64 +1063,6 @@ export function SettingsScreen({
                 <Store className="w-4 h-4" aria-hidden="true" />
                 <span>Unlock Themes in Store</span>
               </button>
-            </div>
-          </div>
-        )}
-
-        {/* About Info Sheet Modal (Privacy Policy / Terms of Use) */}
-        {activeAboutContent && (
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="about-sheet-title"
-            data-testid="about-info-sheet"
-            onClick={() => setActiveAboutSheet(null)}
-            className="fixed inset-0 z-[56] bg-[#060E20]/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-4 animate-card-in"
-          >
-            <div
-              onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-[390px] p-5 rounded-[24px] bg-[#171F33] border border-[#283044] shadow-2xl shadow-black/60 flex flex-col gap-3.5"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <h2
-                  id="about-sheet-title"
-                  className="font-home-headline text-[18px] font-bold text-[#EEF0FF]"
-                >
-                  {activeAboutContent.title}
-                </h2>
-                <button
-                  type="button"
-                  onClick={() => setActiveAboutSheet(null)}
-                  aria-label={`Close ${activeAboutContent.title}`}
-                  className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-[#222A3D] text-[#A3ABC4] hover:text-[#EEF0FF] cursor-pointer"
-                >
-                  <X className="w-5 h-5" aria-hidden="true" />
-                </button>
-              </div>
-
-              <div className="flex flex-col gap-2.5">
-                {activeAboutContent.paragraphs.map((text, idx) => (
-                  <p
-                    key={idx}
-                    className="font-home-body text-[13px] leading-[19px] text-[#A3ABC4]"
-                  >
-                    {text}
-                  </p>
-                ))}
-              </div>
-
-              {activeAboutContent.url && (
-                <div className="grid grid-cols-1 gap-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => openTelegramOrExternalLink(activeAboutContent.url)}
-                    className="w-full min-h-[46px] rounded-[14px] bg-[#10B981] hover:bg-[#4EDEA3] text-[#002113] font-home-headline text-[14px] font-bold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
-                  >
-                    <span>{activeAboutContent.ctaLabel}</span>
-                    <ExternalLink className="w-4 h-4" aria-hidden="true" />
-                  </button>
-                </div>
-              )}
             </div>
           </div>
         )}

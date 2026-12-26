@@ -8,9 +8,16 @@ import {
   DEFAULT_TELEGRAM_CHANNEL_URL,
   DEFAULT_TELEGRAM_CHANNEL_HANDLE,
   FEEDBACK_BOT_URL,
+  PRIVACY_URL,
+  PUBLIC_PAGES_BASE_URL,
   SETTINGS_LINKS_CONFIG,
+  TERMS_URL,
 } from '../services/settings/settingsPreferences';
-import { openTelegramLinkOrWindow } from '../services/telegram/telegramApp';
+import {
+  openTelegramLinkOrWindow,
+  openTelegramOrExternalLink,
+} from '../services/telegram/telegramApp';
+import { STARS_TERMS_OF_USE_URL } from '../game/starPayments';
 import { getOwnedAvatarCatalog } from '../game/storeCatalog';
 
 test('SettingsScreen markup renders both Answers and Official Telegram channel rows with openTelegramLink routing', () => {
@@ -186,4 +193,116 @@ test('openTelegramLinkOrWindow routes Feedback / Report via openTelegramLink and
   } finally {
     (globalThis as unknown as { window: unknown }).window = prevWin;
   }
+});
+
+test('TERMS_URL and PRIVACY_URL use single GitHub Pages base without env overrides', () => {
+  assert.equal(PUBLIC_PAGES_BASE_URL, 'https://sharma3579.github.io/Daily-Lex/');
+  assert.equal(TERMS_URL, 'https://sharma3579.github.io/Daily-Lex/terms.html');
+  assert.equal(PRIVACY_URL, 'https://sharma3579.github.io/Daily-Lex/privacy.html');
+  assert.equal(SETTINGS_LINKS_CONFIG.termsUrl, TERMS_URL);
+  assert.equal(SETTINGS_LINKS_CONFIG.privacyUrl, PRIVACY_URL);
+  assert.equal(STARS_TERMS_OF_USE_URL, TERMS_URL);
+
+  const prefsSource = readFileSync(
+    resolve(process.cwd(), 'src/services/settings/settingsPreferences.ts'),
+    'utf-8'
+  );
+  assert.doesNotMatch(prefsSource, /VITE_TERMS_URL/);
+  assert.doesNotMatch(prefsSource, /VITE_PRIVACY_URL/);
+});
+
+test('SettingsScreen opens real Terms of Use and Privacy Policy pages and removes placeholder popups', () => {
+  const source = readFileSync(resolve(process.cwd(), 'src/components/SettingsScreen.tsx'), 'utf-8');
+
+  assert.match(source, /openTelegramOrExternalLink\(PRIVACY_URL\)/);
+  assert.match(source, /openTelegramOrExternalLink\(TERMS_URL\)/);
+  assert.match(source, />\s*Privacy Policy\s*</);
+  assert.match(source, />\s*Terms of Use\s*</);
+  assert.doesNotMatch(source, /https:\/\/sharma3579\.github\.io/);
+  assert.doesNotMatch(source, /ABOUT_SHEET_CONTENT/);
+  assert.doesNotMatch(source, /AboutSheetKind/);
+  assert.doesNotMatch(source, /activeAboutSheet/);
+  assert.doesNotMatch(source, /about-info-sheet/);
+  assert.doesNotMatch(source, /locally on your device/);
+});
+
+test('openTelegramOrExternalLink uses WebApp.openLink in Telegram and window.open in browser', () => {
+  const prevWin = globalThis.window;
+
+  // Case 1: Inside Telegram with valid initData
+  const openedInTelegram: string[] = [];
+  (globalThis as unknown as { window: unknown }).window = {
+    location: { hash: '', search: '' },
+    Telegram: {
+      WebApp: {
+        initData: 'query_id=test&user=%7B%22id%22%3A123%7D&hash=abc',
+        openLink: (url: string) => {
+          openedInTelegram.push(url);
+        },
+        openTelegramLink: () => {
+          throw new Error('openTelegramLink should not be used for non-t.me URLs');
+        },
+      },
+    },
+    open: () => {
+      throw new Error('window.open should not be used when inside Telegram with openLink');
+    },
+  };
+  try {
+    openTelegramOrExternalLink(TERMS_URL);
+    openTelegramOrExternalLink(PRIVACY_URL);
+    assert.deepEqual(openedInTelegram, [TERMS_URL, PRIVACY_URL]);
+  } finally {
+    (globalThis as unknown as { window: unknown }).window = prevWin;
+  }
+
+  // Case 2: Preview / browser mode falls back to window.open in a new tab
+  const openedInBrowser: Array<{ url: string; target?: string; features?: string }> = [];
+  (globalThis as unknown as { window: unknown }).window = {
+    location: { hash: '', search: '' },
+    open: (url: string, target?: string, features?: string) => {
+      openedInBrowser.push({ url, target, features });
+      return null;
+    },
+  };
+  try {
+    openTelegramOrExternalLink(TERMS_URL);
+    openTelegramOrExternalLink(PRIVACY_URL);
+    assert.deepEqual(openedInBrowser, [
+      { url: TERMS_URL, target: '_blank', features: 'noopener,noreferrer' },
+      { url: PRIVACY_URL, target: '_blank', features: 'noopener,noreferrer' },
+    ]);
+  } finally {
+    (globalThis as unknown as { window: unknown }).window = prevWin;
+  }
+});
+
+test('public/terms.html and public/privacy.html are standalone, dark-themed, cross-linked legal pages', () => {
+  const termsHtml = readFileSync(resolve(process.cwd(), 'public/terms.html'), 'utf-8');
+  const privacyHtml = readFileSync(resolve(process.cwd(), 'public/privacy.html'), 'utf-8');
+
+  for (const [html, expectedTitle, expectedOtherHref, expectedOtherLabel] of [
+    [termsHtml, 'Terms of Use', './privacy.html', 'Privacy Policy'],
+    [privacyHtml, 'Privacy Policy', './terms.html', 'Terms of Use'],
+  ] as const) {
+    assert.match(html, new RegExp(`<title>${expectedTitle}</title>`));
+    assert.match(html, new RegExp(`<h1>${expectedTitle}</h1>`));
+    assert.match(html, /Last updated: December 25, 2026/);
+    assert.match(html, /DailyLex/);
+    assert.match(
+      html,
+      new RegExp(`<a href="${expectedOtherHref.replace('.', '\\.')}">${expectedOtherLabel}</a>`)
+    );
+    assert.doesNotMatch(html, /<script\b/i);
+    assert.doesNotMatch(html, /<link\b/i);
+    assert.doesNotMatch(html, /https?:\/\//i);
+  }
+
+  assert.match(termsHtml, /1\. Eligibility/);
+  assert.match(termsHtml, /16\. Contact/);
+  assert.match(termsHtml, /\/paysupport to @DailyLex_bot/);
+  assert.match(privacyHtml, /Information we collect/);
+  assert.match(privacyHtml, /Service providers/);
+  assert.match(privacyHtml, /Livegram/);
+  assert.match(privacyHtml, /Monetag/);
 });

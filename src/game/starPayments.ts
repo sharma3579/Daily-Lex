@@ -1,3 +1,5 @@
+import { TERMS_URL } from '../services/settings/settingsPreferences';
+
 export type StarItemType = 'coin_pack' | 'avatar';
 
 export type StarOrderStatus =
@@ -43,7 +45,7 @@ export interface StarOrderStatusSnapshot {
   notifiedAt: string | null;
 }
 
-export const STARS_TERMS_OF_USE_URL = 'https://t.me/dailylexofficial';
+export const STARS_TERMS_OF_USE_URL = TERMS_URL;
 export const STARS_CURRENCY = 'XTR';
 export const STAR_ORDER_TTL_MS = 15 * 60_000;
 

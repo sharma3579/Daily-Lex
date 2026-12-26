@@ -88,6 +88,9 @@ export const DEFAULT_TELEGRAM_ANSWERS_CHANNEL_HANDLE = '@dailylexanswer';
 export const DEFAULT_TELEGRAM_CHANNEL_URL = 'https://t.me/dailylexofficial';
 export const DEFAULT_TELEGRAM_CHANNEL_HANDLE = '@dailylexofficial';
 export const FEEDBACK_BOT_URL = 'https://t.me/DailyLexFeedbackbot';
+export const PUBLIC_PAGES_BASE_URL = 'https://sharma3579.github.io/Daily-Lex/';
+export const TERMS_URL = `${PUBLIC_PAGES_BASE_URL}terms.html`;
+export const PRIVACY_URL = `${PUBLIC_PAGES_BASE_URL}privacy.html`;
 
 const configuredAnswersChannelUrl =
   readViteEnv('VITE_TELEGRAM_ANSWERS_CHANNEL_URL') || DEFAULT_TELEGRAM_ANSWERS_CHANNEL_URL;
@@ -115,8 +118,8 @@ export const SETTINGS_LINKS_CONFIG = {
   telegramOfficialChannelHandle: configuredChannelHandle,
   telegramChannelUrl: configuredChannelUrl,
   telegramChannelHandle: configuredChannelHandle,
-  privacyUrl: readViteEnv('VITE_PRIVACY_URL') || configuredChannelUrl,
-  termsUrl: readViteEnv('VITE_TERMS_URL') || configuredChannelUrl,
+  privacyUrl: PRIVACY_URL,
+  termsUrl: TERMS_URL,
 } as const;
 
 export const DEFAULT_SETTINGS_PREFERENCES: SettingsPreferences = {
