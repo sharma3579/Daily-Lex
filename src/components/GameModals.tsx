@@ -24,7 +24,7 @@ import { buildScorecardSpec, buildSpoilerFreeShareText } from '../game/scorecard
 import { RenderedScorecard, renderScorecardImage } from '../game/scorecardRenderer';
 import { getDailyLexLaunchUrl, shareScorecardViaTelegram } from '../services/telegram/telegramApp';
 import { HOW_TO_PLAY_TILE_MEANINGS } from '../game/howToPlayContent';
-import type { ResolvedTilePalette, ShareStyle } from '../services/settings/settingsPreferences';
+import type { ResolvedTilePalette } from '../services/settings/settingsPreferences';
 import { StreakFlameIcon } from './LexIcons';
 import { CoinIcon } from './CoinIcon';
 import { RankBadge } from './RankBadge';
@@ -118,7 +118,6 @@ interface OutcomeModalProps {
   profile: PlayerProfile;
   playerName?: string | null;
   tilePalette?: ResolvedTilePalette;
-  shareStyle?: ShareStyle;
   onPlayPractice: () => void;
   onReturnTitle: () => void;
   onInspectBoard: () => void;
@@ -140,7 +139,6 @@ export function OutcomeModal({
   profile,
   playerName,
   tilePalette,
-  shareStyle = 'emoji_only',
   onPlayPractice,
   onReturnTitle,
   onInspectBoard,
@@ -197,7 +195,7 @@ export function OutcomeModal({
     const method = await shareScorecardViaTelegram({
       shareText,
       launchUrl,
-      imageBlob: shareStyle === 'emoji_only' ? null : scorecard.blob,
+      imageBlob: scorecard.blob,
       fileName,
     });
     setShareFeedback(method === 'clipboard' ? 'copied' : 'shared');

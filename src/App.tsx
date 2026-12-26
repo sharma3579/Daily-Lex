@@ -1847,7 +1847,6 @@ export default function App() {
           countdownText={countdownText}
           playerName={currentUsername}
           tilePalette={tilePalette}
-          shareStyle={preferences.shareStyle}
           onBack={() => setGameStatus('title')}
           onOpenStore={() => openStore('result')}
           onOpenLeaderboard={() => setGameStatus('leaderboard')}
@@ -2160,7 +2159,6 @@ export default function App() {
           profile={profile}
           playerName={currentUsername}
           tilePalette={tilePalette}
-          shareStyle={preferences.shareStyle}
           onPlayPractice={() => startGame('practice')}
           onReturnTitle={() => {
             setShowOutcomeModal(false);

@@ -29,7 +29,7 @@ import { buildScorecardSpec, buildSpoilerFreeShareText } from '../game/scorecard
 import { RenderedScorecard, renderScorecardImage } from '../game/scorecardRenderer';
 import { getDailyLexLaunchUrl, shareScorecardViaTelegram } from '../services/telegram/telegramApp';
 import type { GuessBucket, GuessDistribution } from '../services/storage/types';
-import type { ResolvedTilePalette, ShareStyle } from '../services/settings/settingsPreferences';
+import type { ResolvedTilePalette } from '../services/settings/settingsPreferences';
 import { CoinIcon } from './CoinIcon';
 import { PlayerAvatar } from './PlayerAvatar';
 
@@ -50,7 +50,6 @@ interface DailyResultScreenProps {
   countdownText: string;
   playerName?: string | null;
   tilePalette?: ResolvedTilePalette;
-  shareStyle?: ShareStyle;
   onBack: () => void;
   onOpenStore: () => void;
   onOpenLeaderboard: () => void;
@@ -78,7 +77,6 @@ export function DailyResultScreen({
   countdownText,
   playerName,
   tilePalette,
-  shareStyle = 'emoji_only',
   onBack,
   onOpenStore,
   onOpenLeaderboard,
@@ -199,35 +197,28 @@ export function DailyResultScreen({
   };
 
   const handleShareResult = async () => {
-    const includeImage = shareStyle === 'image_and_emoji';
-    const rendered = includeImage
-      ? scorecard.dataUrl
-        ? scorecard
-        : await renderScorecardImage(scorecardSpec)
-      : { dataUrl: '', blob: null };
-    if (includeImage && !scorecard.dataUrl && rendered.dataUrl) {
+    const rendered = scorecard.dataUrl
+      ? scorecard
+      : await renderScorecardImage(scorecardSpec);
+    if (!scorecard.dataUrl && rendered.dataUrl) {
       setScorecard(rendered);
     }
 
     const method = await shareScorecardViaTelegram({
       shareText,
       launchUrl,
-      imageBlob: includeImage ? rendered.blob : null,
+      imageBlob: rendered.blob,
       fileName,
     });
 
     if (method === 'clipboard') {
-      if (includeImage) {
-        triggerPngDownload(rendered.dataUrl);
-      }
+      triggerPngDownload(rendered.dataUrl);
       setShareStatus('copied');
-      showToast(includeImage ? 'Emoji text copied & scorecard saved' : 'Emoji text copied');
+      showToast('Emoji text copied & scorecard saved');
     } else if (method === 'native-image') {
       setShareStatus('shared');
     } else {
-      if (includeImage) {
-        triggerPngDownload(rendered.dataUrl);
-      }
+      triggerPngDownload(rendered.dataUrl);
       setShareStatus('shared');
     }
 
@@ -629,9 +620,7 @@ export function DailyResultScreen({
               </button>
             </div>
             <p className="text-center font-home-body text-[12px] leading-[16px] font-medium text-[#A3ABC4]">
-              {shareStyle === 'image_and_emoji'
-                ? 'Shares scorecard image & colored squares — no spoilers'
-                : 'Share text uses colored squares only — no spoilers'}
+              Shares scorecard image &amp; colored squares — no spoilers
             </p>
           </div>
 

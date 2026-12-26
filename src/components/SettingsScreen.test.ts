@@ -130,7 +130,7 @@ test('SettingsScreen renders Feedback / Report row wired to the single FEEDBACK_
   const source = readFileSync(resolve(process.cwd(), 'src/components/SettingsScreen.tsx'), 'utf-8');
   assert.match(source, /data-testid="settings-feedback-report-row"/);
   assert.match(source, />\s*Feedback \/ Report\s*</);
-  assert.match(source, /<MessageSquare\b/);
+  assert.doesNotMatch(source, /<MessageSquare\b/);
   assert.match(source, /openTelegramLinkOrWindow\(FEEDBACK_BOT_URL\)/);
   assert.doesNotMatch(source, /https:\/\/t\.me\/DailyLexFeedbackbot/);
 
@@ -305,4 +305,67 @@ test('public/terms.html and public/privacy.html are standalone, dark-themed, cro
   assert.match(privacyHtml, /Service providers/);
   assert.match(privacyHtml, /Livegram/);
   assert.match(privacyHtml, /Monetag/);
+});
+
+test('SettingsScreen removes Notifications section and Share style row while keeping How to Play and section order', () => {
+  const source = readFileSync(resolve(process.cwd(), 'src/components/SettingsScreen.tsx'), 'utf-8');
+
+  // Notifications section completely gone
+  assert.doesNotMatch(source, /id="notif-heading"/);
+  assert.doesNotMatch(source, />\s*Notifications\s*</);
+  assert.doesNotMatch(source, /Daily reminder/);
+  assert.doesNotMatch(source, /Reminder time/);
+  assert.doesNotMatch(source, /Streak warning/);
+  assert.doesNotMatch(source, /toggle-daily-reminder/);
+  assert.doesNotMatch(source, /reminder-time-row/);
+  assert.doesNotMatch(source, /toggle-streak-warning/);
+
+  // Share style row completely gone
+  assert.doesNotMatch(source, /settings-share-style-row/);
+  assert.doesNotMatch(source, /share-style-value/);
+  assert.doesNotMatch(source, />\s*Share style\s*</);
+  assert.doesNotMatch(source, /Emoji text only/);
+  assert.doesNotMatch(source, /Image plus emoji text/);
+
+  // How to Play stays inside Game section as a fully rounded single row
+  assert.match(source, /data-testid="settings-how-to-play-row"[\s\S]*?rounded-\[12px\]/);
+
+  // Remaining section order stays exact: Account -> Sound and Feedback -> Appearance -> Game -> About
+  const accountIdx = source.indexOf('id="account-heading"');
+  const soundIdx = source.indexOf('id="sound-heading"');
+  const appearanceIdx = source.indexOf('id="appearance-heading"');
+  const gameIdx = source.indexOf('id="game-heading"');
+  const aboutIdx = source.indexOf('id="about-heading"');
+  assert.ok(
+    accountIdx !== -1 &&
+      soundIdx > accountIdx &&
+      appearanceIdx > soundIdx &&
+      gameIdx > appearanceIdx &&
+      aboutIdx > gameIdx
+  );
+});
+
+test('Result sharing always uses Image plus emoji text with no shareStyle or emoji_only branches', () => {
+  const dailyResultSource = readFileSync(
+    resolve(process.cwd(), 'src/components/DailyResultScreen.tsx'),
+    'utf-8'
+  );
+  const gameModalsSource = readFileSync(
+    resolve(process.cwd(), 'src/components/GameModals.tsx'),
+    'utf-8'
+  );
+  const appSource = readFileSync(resolve(process.cwd(), 'src/App.tsx'), 'utf-8');
+
+  assert.doesNotMatch(dailyResultSource, /shareStyle/);
+  assert.doesNotMatch(dailyResultSource, /emoji_only/);
+  assert.match(dailyResultSource, /imageBlob:\s*rendered\.blob/);
+  assert.match(dailyResultSource, /triggerPngDownload\(rendered\.dataUrl\)/);
+  assert.match(dailyResultSource, /Emoji text copied & scorecard saved/);
+  assert.match(dailyResultSource, /Shares scorecard image &amp; colored squares — no spoilers/);
+
+  assert.doesNotMatch(gameModalsSource, /shareStyle/);
+  assert.doesNotMatch(gameModalsSource, /emoji_only/);
+  assert.match(gameModalsSource, /imageBlob:\s*scorecard\.blob/);
+
+  assert.doesNotMatch(appSource, /shareStyle=\{/);
 });

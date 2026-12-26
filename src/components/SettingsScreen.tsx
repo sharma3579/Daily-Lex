@@ -1,18 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  BellRing,
   Check,
   ChevronRight,
-  Clock,
   ExternalLink,
-  Flame,
   HelpCircle,
   Home,
-  MessageSquare,
   Music,
   Palette,
   Settings,
-  Share2,
   Store,
   Trophy,
   UserCircle2,
@@ -28,7 +23,6 @@ import {
   FEEDBACK_BOT_URL,
   MISPLACED_SWATCHES,
   PRIVACY_URL,
-  REMINDER_TIME_OPTIONS,
   SETTINGS_LINKS_CONFIG,
   TERMS_URL,
   SettingsPreferences,
@@ -156,33 +150,6 @@ export function SettingsScreen({
       ...prev,
       tileColors: applyTileColorSelection(prev.tileColors, category, swatchId),
     }));
-  };
-
-  const handleCycleReminderTime = () => {
-    telegramHaptics.tap();
-    const currentIndex = REMINDER_TIME_OPTIONS.indexOf(preferences.reminderTime);
-    const nextTime =
-      REMINDER_TIME_OPTIONS[(currentIndex + 1) % REMINDER_TIME_OPTIONS.length];
-    onUpdatePreferences((prev) => ({
-      ...prev,
-      reminderTime: nextTime,
-    }));
-    showToast(`Reminder time set to ${nextTime}`);
-  };
-
-  const handleToggleShareStyle = () => {
-    telegramHaptics.tap();
-    const nextStyle =
-      preferences.shareStyle === 'emoji_only' ? 'image_and_emoji' : 'emoji_only';
-    onUpdatePreferences((prev) => ({
-      ...prev,
-      shareStyle: nextStyle,
-    }));
-    showToast(
-      nextStyle === 'emoji_only'
-        ? 'Share style: Emoji text only'
-        : 'Share style: Image plus emoji text'
-    );
   };
 
   if (howToPlayView !== 'closed') {
@@ -659,95 +626,7 @@ export function SettingsScreen({
             </div>
           </section>
 
-          {/* Section 4: Notifications */}
-          <section aria-labelledby="notif-heading" className="flex flex-col gap-2">
-            <h2
-              id="notif-heading"
-              className="font-home-headline text-[13px] leading-[18px] tracking-[0.2px] font-semibold text-[#A3ABC4] px-1"
-            >
-              Notifications
-            </h2>
-            <div className="rounded-[12px] bg-[#171F33]/80 backdrop-blur-md border border-[#283044] shadow-lg shadow-black/30 divide-y divide-[#283044]/60">
-              <div className="flex items-center justify-between gap-3 px-4 py-3 min-h-[56px]">
-                <div className="flex items-center gap-3">
-                  <BellRing
-                    className={`w-5 h-5 shrink-0 ${
-                      preferences.dailyReminder ? 'text-[#4EDEA3]' : 'text-[#A3ABC4]'
-                    }`}
-                    aria-hidden="true"
-                  />
-                  <span className="font-home-body text-[14px] leading-[20px] font-medium text-[#EEF0FF]">
-                    Daily reminder
-                  </span>
-                </div>
-                <SettingsSwitch
-                  checked={preferences.dailyReminder}
-                  label="Daily reminder"
-                  testId="toggle-daily-reminder"
-                  onToggle={() => {
-                    telegramHaptics.tap();
-                    onUpdatePreferences((prev) => ({
-                      ...prev,
-                      dailyReminder: !prev.dailyReminder,
-                    }));
-                  }}
-                />
-              </div>
-
-              <button
-                type="button"
-                data-testid="reminder-time-row"
-                onClick={handleCycleReminderTime}
-                className="w-full flex items-center justify-between gap-3 px-4 py-3 min-h-[56px] hover:bg-[#222A3D]/60 transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3]"
-              >
-                <div className="flex items-center gap-3">
-                  <Clock className="w-5 h-5 text-[#FFB95F] shrink-0" aria-hidden="true" />
-                  <span className="font-home-body text-[14px] leading-[20px] font-medium text-[#EEF0FF]">
-                    Reminder time
-                  </span>
-                </div>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <span
-                    data-testid="reminder-time-value"
-                    className="font-home-mono text-[12px] leading-[16px] font-semibold text-[#4EDEA3] tabular-nums"
-                  >
-                    {preferences.reminderTime}
-                  </span>
-                  <ChevronRight className="w-[18px] h-[18px] text-[#A3ABC4]" aria-hidden="true" />
-                </div>
-              </button>
-
-              <div className="flex items-center justify-between gap-3 px-4 py-3 min-h-[56px]">
-                <div className="flex items-center gap-3">
-                  <Flame
-                    className={`w-5 h-5 shrink-0 ${
-                      preferences.streakWarning
-                        ? 'text-[#FFB95F] fill-[#FFB95F]'
-                        : 'text-[#A3ABC4]'
-                    }`}
-                    aria-hidden="true"
-                  />
-                  <span className="font-home-body text-[14px] leading-[20px] font-medium text-[#EEF0FF]">
-                    Streak warning
-                  </span>
-                </div>
-                <SettingsSwitch
-                  checked={preferences.streakWarning}
-                  label="Streak warning"
-                  testId="toggle-streak-warning"
-                  onToggle={() => {
-                    telegramHaptics.tap();
-                    onUpdatePreferences((prev) => ({
-                      ...prev,
-                      streakWarning: !prev.streakWarning,
-                    }));
-                  }}
-                />
-              </div>
-            </div>
-          </section>
-
-          {/* Section 5: Game */}
+          {/* Section 4: Game */}
           <section aria-labelledby="game-heading" className="flex flex-col gap-2">
             <h2
               id="game-heading"
@@ -755,7 +634,7 @@ export function SettingsScreen({
             >
               Game
             </h2>
-            <div className="rounded-[12px] bg-[#171F33]/80 backdrop-blur-md border border-[#283044] shadow-lg shadow-black/30 divide-y divide-[#283044]/60">
+            <div className="rounded-[12px] bg-[#171F33]/80 backdrop-blur-md border border-[#283044] shadow-lg shadow-black/30">
               <button
                 type="button"
                 data-testid="settings-how-to-play-row"
@@ -763,7 +642,7 @@ export function SettingsScreen({
                   telegramHaptics.tap();
                   onChangeHowToPlayView('list');
                 }}
-                className="w-full flex items-center justify-between gap-3 px-4 py-3 min-h-[56px] hover:bg-[#222A3D]/60 rounded-t-[12px] transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3]"
+                className="w-full flex items-center justify-between gap-3 px-4 py-3 min-h-[56px] hover:bg-[#222A3D]/60 rounded-[12px] transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3]"
               >
                 <div className="flex items-center gap-3">
                   <HelpCircle className="w-5 h-5 text-[#4EDEA3] shrink-0" aria-hidden="true" />
@@ -772,31 +651,6 @@ export function SettingsScreen({
                   </span>
                 </div>
                 <ChevronRight className="w-[18px] h-[18px] text-[#A3ABC4]" aria-hidden="true" />
-              </button>
-
-              <button
-                type="button"
-                data-testid="settings-share-style-row"
-                onClick={handleToggleShareStyle}
-                className="w-full flex items-center justify-between gap-3 px-4 py-3 min-h-[56px] hover:bg-[#222A3D]/60 rounded-b-[12px] transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3]"
-              >
-                <div className="flex items-center gap-3">
-                  <Share2 className="w-5 h-5 text-[#FFB95F] shrink-0" aria-hidden="true" />
-                  <span className="font-home-body text-[14px] leading-[20px] font-medium text-[#EEF0FF]">
-                    Share style
-                  </span>
-                </div>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <span
-                    data-testid="share-style-value"
-                    className="font-home-body text-[12px] leading-[16px] font-semibold text-[#4EDEA3]"
-                  >
-                    {preferences.shareStyle === 'emoji_only'
-                      ? 'Emoji text only'
-                      : 'Image plus emoji text'}
-                  </span>
-                  <ChevronRight className="w-[18px] h-[18px] text-[#A3ABC4]" aria-hidden="true" />
-                </div>
               </button>
             </div>
           </section>
@@ -819,12 +673,9 @@ export function SettingsScreen({
                 }}
                 className="w-full flex items-center justify-between gap-3 px-4 py-3 min-h-[56px] hover:bg-[#222A3D]/60 rounded-t-[12px] transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3]"
               >
-                <div className="flex items-center gap-3">
-                  <MessageSquare className="w-5 h-5 text-[#4EDEA3] shrink-0" aria-hidden="true" />
-                  <span className="font-home-body text-[14px] leading-[20px] font-medium text-[#EEF0FF]">
-                    Feedback / Report
-                  </span>
-                </div>
+                <span className="font-home-body text-[14px] leading-[20px] font-medium text-[#EEF0FF]">
+                  Feedback / Report
+                </span>
                 <ChevronRight className="w-[18px] h-[18px] text-[#A3ABC4]" aria-hidden="true" />
               </button>
 

@@ -1,8 +1,15 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.4';
 
-// Placeholder Terms of Use URL — replace with your final published Terms page link when ready.
-const TERMS_OF_USE_URL = 'https://t.me/dailylexofficial';
-const SUPPORT_BOT_HANDLE = '@DailyLexFeedbackbot';
+const TERMS_OF_USE_URL = 'https://sharma3579.github.io/Daily-Lex/terms.html';
+const PRIVACY_POLICY_URL = 'https://sharma3579.github.io/Daily-Lex/privacy.html';
+const SUPPORT_BOT_URL = 'https://t.me/DailyLexFeedbackbot';
+const WELCOME_IMAGE_URL = 'https://sharma3579.github.io/Daily-Lex/welcome.jpg';
+const PLAY_MINI_APP_URL = 'https://t.me/DailyLex_bot/dailylex';
+const OFFICIAL_CHANNEL_URL = 'https://t.me/dailylexofficial';
+const ANSWERS_CHANNEL_URL = 'https://t.me/dailylexanswer';
+const WELCOME_CAPTION =
+  'Welcome to DailyLex! 🟩🟨⬛ One 5-letter word. Six tries. Everyone gets the same puzzle every day. Guess it, build your streak and climb the leaderboard. Tap Play to start!';
+const BOT_USERNAME = 'dailylex_bot';
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function timingSafeEqual(a: string, b: string): boolean {
@@ -25,12 +32,35 @@ async function callTelegramBotApi(
   botToken: string,
   method: string,
   payload: Record<string, unknown>
-): Promise<void> {
-  await fetch(`https://api.telegram.org/bot${botToken}/${method}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  }).catch(() => {});
+): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const res = await fetch(`https://api.telegram.org/bot${botToken}/${method}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const data = (await res.json().catch(() => null)) as {
+      ok?: boolean;
+      description?: string;
+    } | null;
+    if (!res.ok || data?.ok === false) {
+      return { ok: false, error: data?.description ?? `HTTP ${res.status}` };
+    }
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+function parseBotCommand(text: string): string | null {
+  const firstToken = text.trim().split(/\s+/)[0] ?? '';
+  if (!firstToken.startsWith('/')) return null;
+  const parts = firstToken.split('@');
+  if (parts.length > 2) return null;
+  if (parts.length === 2 && parts[1].toLowerCase() !== BOT_USERNAME) {
+    return null;
+  }
+  return parts[0].toLowerCase();
 }
 
 Deno.serve(async (req: Request) => {
@@ -62,7 +92,7 @@ Deno.serve(async (req: Request) => {
       invoice_payload?: string;
     };
     message?: {
-      chat?: { id?: number };
+      chat?: { id?: number; type?: string };
       from?: { id?: number };
       text?: string;
       successful_payment?: {
@@ -214,23 +244,59 @@ Deno.serve(async (req: Request) => {
   }
 
   // ---------------------------------------------------------------------------
-  // 3. Support commands required by Telegram Stars policy: /paysupport & /terms
+  // 3. Bot commands in private chat: /start, /paysupport & /terms
   // ---------------------------------------------------------------------------
   const chatId = update.message?.chat?.id;
+  const chatType = update.message?.chat?.type;
   const text = typeof update.message?.text === 'string' ? update.message.text.trim() : '';
-  if (chatId && text) {
-    const command = text.split(/\s+/)[0]?.split('@')[0]?.toLowerCase();
-    if (command === '/paysupport') {
+  if (chatId && chatType === 'private' && text) {
+    const command = parseBotCommand(text);
+    if (command === '/start') {
+      const welcomeReplyMarkup = {
+        inline_keyboard: [
+          [{ text: 'Play DailyLex', url: PLAY_MINI_APP_URL }],
+          [
+            { text: 'Daily Lex Official', url: OFFICIAL_CHANNEL_URL },
+            { text: 'Daily Lex Answer', url: ANSWERS_CHANNEL_URL },
+          ],
+        ],
+      };
+      const photoRes = await callTelegramBotApi(telegramBotToken, 'sendPhoto', {
+        chat_id: chatId,
+        photo: WELCOME_IMAGE_URL,
+        caption: WELCOME_CAPTION,
+        reply_markup: welcomeReplyMarkup,
+      });
+      if (!photoRes.ok) {
+        console.error('sendPhoto failed for /start, falling back to sendMessage:', photoRes.error);
+        await callTelegramBotApi(telegramBotToken, 'sendMessage', {
+          chat_id: chatId,
+          text: WELCOME_CAPTION,
+          reply_markup: welcomeReplyMarkup,
+        });
+      }
+    } else if (command === '/paysupport') {
       await callTelegramBotApi(telegramBotToken, 'sendMessage', {
         chat_id: chatId,
         text:
-          `Need help with a DailyLex Stars purchase? Please message us at ${SUPPORT_BOT_HANDLE} with the details of your order.\n\n` +
-          'Telegram Support cannot assist with purchases made inside DailyLex.',
+          'Having a problem with a payment? Open our support bot and send your Telegram name, what you bought, and the time of payment. We will check it and help you.\n\n' +
+          'Telegram support cannot help with purchases made inside bots.',
+        reply_markup: {
+          inline_keyboard: [[{ text: 'Contact support', url: SUPPORT_BOT_URL }]],
+        },
       });
     } else if (command === '/terms') {
       await callTelegramBotApi(telegramBotToken, 'sendMessage', {
         chat_id: chatId,
-        text: `Read the DailyLex Terms of Use here:\n${TERMS_OF_USE_URL}`,
+        text: 'DailyLex Terms of Use and Privacy Policy. Please read them before buying anything with Telegram Stars.',
+        reply_markup: {
+          inline_keyboard: [
+            [
+              { text: 'Terms of Use', url: TERMS_OF_USE_URL },
+              { text: 'Privacy Policy', url: PRIVACY_POLICY_URL },
+            ],
+          ],
+        },
       });
     }
   }

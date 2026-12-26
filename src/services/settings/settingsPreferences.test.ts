@@ -70,13 +70,37 @@ test('saveSettingsPreferences and loadSettingsPreferences persist across localSt
         misplaced: 'violet' as const,
         absent: 'navy' as const,
       },
-      reminderTime: '09:00 AM',
-      shareStyle: 'image_and_emoji' as const,
     };
 
     saveSettingsPreferences(custom);
     const loaded = loadSettingsPreferences();
     assert.deepEqual(loaded, custom);
+
+    // Legacy saved settings containing removed Notifications / Share style keys must load safely
+    mem.set(
+      'dailylex_settings_v1',
+      JSON.stringify({
+        soundEffects: false,
+        music: true,
+        vibration: true,
+        tileColors: { correct: 'teal', misplaced: 'gold', absent: 'graphite' },
+        dailyReminder: false,
+        reminderTime: '09:00 AM',
+        streakWarning: false,
+        shareStyle: 'emoji_only',
+      })
+    );
+    const migrated = loadSettingsPreferences();
+    assert.deepEqual(migrated, {
+      soundEffects: false,
+      music: true,
+      vibration: true,
+      tileColors: { correct: 'teal', misplaced: 'gold', absent: 'graphite' },
+    });
+    assert.equal('dailyReminder' in migrated, false);
+    assert.equal('reminderTime' in migrated, false);
+    assert.equal('streakWarning' in migrated, false);
+    assert.equal('shareStyle' in migrated, false);
   } finally {
     globalWithStorage.localStorage = prevStorage;
   }

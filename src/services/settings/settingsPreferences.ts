@@ -6,7 +6,6 @@ export type AbsentSwatchId = 'slate-dark' | 'slate-mid' | 'charcoal' | 'navy' | 
 export type TileSwatchId = CorrectSwatchId | MisplacedSwatchId | AbsentSwatchId;
 
 export type TileColorCategory = 'correct' | 'misplaced' | 'absent';
-export type ShareStyle = 'emoji_only' | 'image_and_emoji';
 
 export interface TileSwatchOption<T extends TileSwatchId = TileSwatchId> {
   id: T;
@@ -34,10 +33,6 @@ export interface SettingsPreferences {
   music: boolean;
   vibration: boolean;
   tileColors: TileColorsConfig;
-  dailyReminder: boolean;
-  reminderTime: string;
-  streakWarning: boolean;
-  shareStyle: ShareStyle;
 }
 
 export const CORRECT_SWATCHES: readonly TileSwatchOption<CorrectSwatchId>[] = [
@@ -68,13 +63,6 @@ export const ALL_TILE_SWATCHES: readonly TileSwatchOption[] = [
   ...CORRECT_SWATCHES,
   ...MISPLACED_SWATCHES,
   ...ABSENT_SWATCHES,
-];
-
-export const REMINDER_TIME_OPTIONS: readonly string[] = [
-  '08:00 PM',
-  '09:00 AM',
-  '12:00 PM',
-  '06:00 PM',
 ];
 
 function readViteEnv(name: string): string {
@@ -131,10 +119,6 @@ export const DEFAULT_SETTINGS_PREFERENCES: SettingsPreferences = {
     misplaced: 'amber',
     absent: 'slate-dark',
   },
-  dailyReminder: true,
-  reminderTime: '08:00 PM',
-  streakWarning: true,
-  shareStyle: 'emoji_only',
 };
 
 export const SETTINGS_STORAGE_KEY = 'dailylex_settings_v1';
@@ -231,14 +215,6 @@ function sanitizeSettingsPreferences(raw: unknown): SettingsPreferences {
     tileColors = { ...DEFAULT_SETTINGS_PREFERENCES.tileColors };
   }
 
-  const reminderTime =
-    typeof obj.reminderTime === 'string' && REMINDER_TIME_OPTIONS.includes(obj.reminderTime)
-      ? obj.reminderTime
-      : DEFAULT_SETTINGS_PREFERENCES.reminderTime;
-
-  const shareStyle: ShareStyle =
-    obj.shareStyle === 'image_and_emoji' ? 'image_and_emoji' : 'emoji_only';
-
   return {
     soundEffects:
       typeof obj.soundEffects === 'boolean'
@@ -251,16 +227,6 @@ function sanitizeSettingsPreferences(raw: unknown): SettingsPreferences {
         ? obj.vibration
         : DEFAULT_SETTINGS_PREFERENCES.vibration,
     tileColors,
-    dailyReminder:
-      typeof obj.dailyReminder === 'boolean'
-        ? obj.dailyReminder
-        : DEFAULT_SETTINGS_PREFERENCES.dailyReminder,
-    reminderTime,
-    streakWarning:
-      typeof obj.streakWarning === 'boolean'
-        ? obj.streakWarning
-        : DEFAULT_SETTINGS_PREFERENCES.streakWarning,
-    shareStyle,
   };
 }
 
