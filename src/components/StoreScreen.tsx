@@ -25,6 +25,7 @@ import {
 } from '../game/starPayments';
 import { StorePurchaseError } from '../game/statsManager';
 import {
+  STARS_DEBUG_ERRORS, // TEMP-DEBUG-STARS
   checkStarOrderStatusRemote,
   createStarInvoiceRemote,
 } from '../services/supabase/dailylexApi';
@@ -155,14 +156,14 @@ export function StoreScreen({
     };
   }, []);
 
-  const showNotice = (msg: string) => {
+  const showNotice = (msg: string, durationMs = 2400) => { // TEMP-DEBUG-STARS
     setNotice(msg);
     if (noticeTimerRef.current !== null) {
       window.clearTimeout(noticeTimerRef.current);
     }
     noticeTimerRef.current = window.setTimeout(() => {
       setNotice(null);
-    }, 2400);
+    }, durationMs); // TEMP-DEBUG-STARS
   };
 
   const closePurchaseModal = () => {
@@ -303,7 +304,16 @@ export function StoreScreen({
       } else if (rawMsg.includes('payments_disabled') || rawMsg.includes('coming soon')) {
         showNotice('Payments are not enabled yet.');
       } else {
-        showNotice('Could not start payment. Please try again.');
+        if (STARS_DEBUG_ERRORS) { // TEMP-DEBUG-STARS
+          const debugErr = err as { name?: string; message?: string; debugStatus?: number; debugBody?: string }; // TEMP-DEBUG-STARS
+          const errName = typeof debugErr?.name === 'string' && debugErr.name ? debugErr.name : 'Error'; // TEMP-DEBUG-STARS
+          const errMsg = (typeof debugErr?.message === 'string' && debugErr.message ? debugErr.message : String(err)).replace(/\s+/g, ' ').trim(); // TEMP-DEBUG-STARS
+          const shortBody = typeof debugErr?.debugBody === 'string' ? debugErr.debugBody.slice(0, 150) : ''; // TEMP-DEBUG-STARS
+          const statusPart = debugErr?.debugStatus !== undefined ? ` (status ${debugErr.debugStatus}${shortBody && !errMsg.includes(shortBody) ? `: ${shortBody}` : ''})` : ''; // TEMP-DEBUG-STARS
+          showNotice(`Could not start payment. [DEBUG] ${errName}: ${errMsg}${statusPart}`, 10000); // TEMP-DEBUG-STARS
+        } else { // TEMP-DEBUG-STARS
+          showNotice('Could not start payment. Please try again.');
+        } // TEMP-DEBUG-STARS
       }
     } finally {
       clearSlowTimer();
@@ -372,7 +382,16 @@ export function StoreScreen({
             role="status"
             aria-live="polite"
             data-testid="store-notice"
-            className="pointer-events-none fixed top-16 left-1/2 -translate-x-1/2 z-40 px-4 py-2 rounded-full bg-[#171F33]/95 backdrop-blur-md border border-[#4EDEA3]/45 text-[#EEF0FF] font-home-body text-[13px] font-semibold shadow-xl shadow-black/50 whitespace-nowrap"
+            onClick={() => { // TEMP-DEBUG-STARS
+              if (!STARS_DEBUG_ERRORS || !notice.includes('[DEBUG]')) return; // TEMP-DEBUG-STARS
+              if (noticeTimerRef.current !== null) window.clearTimeout(noticeTimerRef.current); // TEMP-DEBUG-STARS
+              setNotice(null); // TEMP-DEBUG-STARS
+            }} // TEMP-DEBUG-STARS
+            className={
+              STARS_DEBUG_ERRORS && notice.includes('[DEBUG]') // TEMP-DEBUG-STARS
+                ? 'pointer-events-auto cursor-pointer fixed top-16 left-1/2 -translate-x-1/2 z-40 w-[calc(100vw-24px)] max-w-[400px] px-4 py-2.5 rounded-2xl bg-[#171F33]/95 backdrop-blur-md border border-[#4EDEA3]/45 text-[#EEF0FF] font-home-body text-[12px] leading-snug font-semibold shadow-xl shadow-black/50 text-center break-words' // TEMP-DEBUG-STARS
+                : 'pointer-events-none fixed top-16 left-1/2 -translate-x-1/2 z-40 px-4 py-2 rounded-full bg-[#171F33]/95 backdrop-blur-md border border-[#4EDEA3]/45 text-[#EEF0FF] font-home-body text-[13px] font-semibold shadow-xl shadow-black/50 whitespace-nowrap'
+            }
           >
             {notice}
           </div>
