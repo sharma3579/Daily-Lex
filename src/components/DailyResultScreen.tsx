@@ -27,7 +27,10 @@ import {
 import { computeWinRate } from '../game/statsManager';
 import { buildScorecardSpec, buildSpoilerFreeShareText } from '../game/scorecardSpec';
 import { RenderedScorecard, renderScorecardImage } from '../game/scorecardRenderer';
-import { getDailyLexLaunchUrl, shareScorecardViaTelegram } from '../services/telegram/telegramApp';
+import {
+  buildTelegramInviteLink,
+  shareScorecardViaTelegram,
+} from '../services/telegram/telegramApp';
 import type { GuessBucket, GuessDistribution } from '../services/storage/types';
 import type { ResolvedTilePalette } from '../services/settings/settingsPreferences';
 import { CoinIcon } from './CoinIcon';
@@ -49,6 +52,7 @@ interface DailyResultScreenProps {
   todayRankLabel: string;
   countdownText: string;
   playerName?: string | null;
+  inviteCode?: string | null;
   tilePalette?: ResolvedTilePalette;
   onBack: () => void;
   onOpenStore: () => void;
@@ -76,6 +80,7 @@ export function DailyResultScreen({
   todayRankLabel,
   countdownText,
   playerName,
+  inviteCode,
   tilePalette,
   onBack,
   onOpenStore,
@@ -150,7 +155,7 @@ export function DailyResultScreen({
 
   const scorecardSpec = useMemo(() => buildScorecardSpec(scorecardInput), [scorecardInput]);
   const shareText = useMemo(() => buildSpoilerFreeShareText(scorecardInput), [scorecardInput]);
-  const launchUrl = useMemo(() => getDailyLexLaunchUrl(), []);
+  const launchUrl = useMemo(() => buildTelegramInviteLink(inviteCode), [inviteCode]);
   const fileName = `dailylex-${puzzleNumber ?? 'daily'}-scorecard.png`;
 
   useEffect(() => {

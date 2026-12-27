@@ -1846,6 +1846,7 @@ export default function App() {
           todayRankLabel={todayRankLabel}
           countdownText={countdownText}
           playerName={currentUsername}
+          inviteCode={inviteCode}
           tilePalette={tilePalette}
           onBack={() => setGameStatus('title')}
           onOpenStore={() => openStore('result')}
@@ -2158,6 +2159,7 @@ export default function App() {
           countdownText={countdownText}
           profile={profile}
           playerName={currentUsername}
+          inviteCode={inviteCode}
           tilePalette={tilePalette}
           onPlayPractice={() => startGame('practice')}
           onReturnTitle={() => {

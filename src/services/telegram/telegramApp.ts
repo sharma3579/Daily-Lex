@@ -491,8 +491,8 @@ export function getTelegramAppShortName(): string {
   return shortName.length > 0 ? shortName : DEFAULT_TELEGRAM_APP_SHORT_NAME;
 }
 
-export function buildTelegramInviteLink(inviteCode: string): string {
-  const cleanCode = inviteCode.trim();
+export function buildTelegramInviteLink(inviteCode?: string | null): string {
+  const cleanCode = (inviteCode ?? '').trim();
   const botUsername = getTelegramBotUsername();
   const appShortName = getTelegramAppShortName();
   const baseUrl = `https://t.me/${botUsername}/${appShortName}`;
@@ -518,14 +518,8 @@ export function getTelegramBotLaunchUrl(): string {
   return '';
 }
 
-export function getDailyLexLaunchUrl(): string {
-  if (typeof window === 'undefined') {
-    return getTelegramBotLaunchUrl();
-  }
-  const url = new URL(window.location.href);
-  url.search = '?autostart=1';
-  url.hash = '';
-  return url.toString();
+export function getDailyLexLaunchUrl(inviteCode?: string | null): string {
+  return buildTelegramInviteLink(inviteCode);
 }
 
 export function buildTelegramShareUrl(shareText: string, launchUrl: string): string {

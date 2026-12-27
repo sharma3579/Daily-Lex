@@ -36,9 +36,17 @@ test('TitleScreen removes Past Scores & Achievements tiles and shows equal Daily
   assert.doesNotMatch(profileSource, /data-testid="profile-achievements-coming-soon"/);
 });
 
-test('buildTelegramInviteLink generates https://t.me/DailyLex_bot/dailylex?startapp=INVITE_CODE without Telegram IDs', () => {
+test('buildTelegramInviteLink and getDailyLexLaunchUrl generate https://t.me/DailyLex_bot/dailylex?startapp=INVITE_CODE with safe fallback', () => {
   const link = buildTelegramInviteLink('ABCD2345');
   assert.equal(link, 'https://t.me/DailyLex_bot/dailylex?startapp=ABCD2345');
+  assert.equal(buildTelegramInviteLink(''), 'https://t.me/DailyLex_bot/dailylex');
+  assert.equal(buildTelegramInviteLink(null), 'https://t.me/DailyLex_bot/dailylex');
+
+  const telegramAppSource = readProjectFile('src/services/telegram/telegramApp.ts');
+  assert.match(telegramAppSource, /export function getDailyLexLaunchUrl\([\s\S]*?return buildTelegramInviteLink\(inviteCode\);/);
+  assert.doesNotMatch(telegramAppSource, /sharma3579\.github\.io/);
+  assert.doesNotMatch(readProjectFile('src/components/DailyResultScreen.tsx'), /getDailyLexLaunchUrl/);
+  assert.doesNotMatch(readProjectFile('src/components/GameModals.tsx'), /getDailyLexLaunchUrl/);
 });
 
 test('detectTelegramEnvironment reads startParam from Telegram launch data and ignores page URL startapp', () => {

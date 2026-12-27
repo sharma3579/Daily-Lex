@@ -35,6 +35,24 @@ test('OutcomeModal shows Next Puzzle, Share Scorecard, and Title Menu for Practi
 
   // Target word shown on Practice win & loss, and Daily win only
   assert.match(modalSource, /targetWord && \(mode === 'practice' \|\| won\)/);
+
+  // Practice stat grid: dark theme, exact order Attempts/Hints Used/Streak then Time/Coins/Level, no Score or countdown
+  const practiceGridStart = modalSource.indexOf('data-testid="practice-stats-grid"');
+  const practiceGridEnd = modalSource.indexOf(') : (', practiceGridStart);
+  assert.ok(practiceGridStart !== -1 && practiceGridEnd > practiceGridStart);
+  const practiceGrid = modalSource.slice(practiceGridStart, practiceGridEnd);
+
+  const expectedLabels = ['Attempts', 'Hints Used', 'Streak', 'Time', 'Coins', 'Lv.'];
+  let prevIdx = -1;
+  for (const label of expectedLabels) {
+    const idx = practiceGrid.indexOf(label);
+    assert.ok(idx > prevIdx, `Expected ${label} after previous stat box in Practice grid`);
+    prevIdx = idx;
+  }
+  assert.doesNotMatch(practiceGrid, />Score</);
+  assert.doesNotMatch(practiceGrid, /countdownText/);
+  assert.doesNotMatch(practiceGrid, /<Clock\b/);
+  assert.match(modalSource, /bg-\[#171F33\] border border-\[#283044\] shadow-black\/60 text-\[#EEF0FF\]/);
 });
 
 test('PuzzleGrid keeps 6 rows and hides cursor/hint locks when locked', () => {
