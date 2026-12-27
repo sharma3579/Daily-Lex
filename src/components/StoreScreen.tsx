@@ -651,7 +651,7 @@ export function StoreScreen({
                 })}
               </div>
             ) : (
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 gap-2">
                 {COIN_PACKS.map((pack) => (
                   <button
                     key={pack.id}

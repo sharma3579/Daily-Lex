@@ -224,7 +224,6 @@ export const COIN_ECONOMY_CONFIG = {
       { id: 'coins_500', coins: 500, priceInr: '₹79' },
       { id: 'coins_1500', coins: 1500, priceInr: '₹199', bestValue: true },
       { id: 'coins_3500', coins: 3500, priceInr: '₹399' },
-      { id: 'coins_8000', coins: 8000, priceInr: '₹799' },
     ] as readonly EconomyCoinPackConfig[],
   },
 } as const;

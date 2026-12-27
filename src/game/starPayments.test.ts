@@ -12,7 +12,7 @@ import {
   evaluatePrepareStarRefund,
   type EvaluableStarOrder,
 } from './starPayments';
-import { getOwnedAvatarCatalog, sortStoreAvatars } from './storeCatalog';
+import { COIN_PACKS, getOwnedAvatarCatalog, sortStoreAvatars } from './storeCatalog';
 import { buyAvatar, selectAvatar } from './statsManager';
 import { DEFAULT_PROFILE } from './lexEngine';
 import { STORAGE_SCHEMA_VERSION, type UserStatsRecord } from '../services/storage/types';
@@ -67,6 +67,16 @@ test('Star catalog matches exact coin packs and avatars pricing', () => {
     [
       ['owl', 20],
       ['dragon_knight', 50],
+    ]
+  );
+
+  // Frontend COIN_PACKS must also contain only the same 3 packs (no 8,000 pack)
+  assert.deepEqual(
+    COIN_PACKS.map((p) => [p.id, p.coins]),
+    [
+      ['coins_500', 500],
+      ['coins_1500', 1500],
+      ['coins_3500', 3500],
     ]
   );
 });
@@ -316,6 +326,7 @@ test('StoreScreen and App wire master switch, Terms gate, status check, and reco
   // Store UI contracts
   assert.match(storeSource, /paymentsEnabled\s*\?\s*\(/);
   assert.match(storeSource, /STAR_COIN_PACKS\.map/);
+  assert.match(storeSource, /\) : \(\s*<div className="grid grid-cols-1 gap-2">\s*\{COIN_PACKS\.map/);
   assert.match(storeSource, /<StarsTermsModal/);
   assert.match(storeSource, /Check payment status/);
   assert.match(storeSource, /openTelegramInvoice/);
