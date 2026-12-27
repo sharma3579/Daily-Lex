@@ -12,8 +12,25 @@
     font-family: var(--font-sans);
     background-color: #9BDCEB;
     color: #132238;
+    width: 100%;
+    height: var(--tg-viewport-stable-height, 100dvh);
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
     overscroll-behavior: none;
     -webkit-tap-highlight-color: transparent;
+  }
+
+  #root {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    width: 100%;
+    height: var(--tg-viewport-stable-height, 100dvh);
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: none;
   }
 }
 

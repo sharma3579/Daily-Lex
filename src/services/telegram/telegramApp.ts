@@ -181,14 +181,26 @@ function syncViewportCssVars(): void {
   if (typeof document === 'undefined') return;
   try {
     const webApp = getWindowTelegramWebApp();
-    if (!webApp) return;
-    const stableHeight = webApp.viewportStableHeight;
-    if (typeof stableHeight === 'number' && stableHeight > 0) {
-      document.documentElement.style.setProperty('--tg-viewport-stable-height', `${stableHeight}px`);
+    if (webApp) {
+      const stableHeight = webApp.viewportStableHeight;
+      const currentHeight = webApp.viewportHeight;
+      if (typeof stableHeight === 'number' && stableHeight > 0) {
+        document.documentElement.style.setProperty('--tg-viewport-stable-height', `${stableHeight}px`);
+      } else if (typeof currentHeight === 'number' && currentHeight > 0) {
+        document.documentElement.style.setProperty('--tg-viewport-stable-height', `${currentHeight}px`);
+      }
+      if (typeof currentHeight === 'number' && currentHeight > 0) {
+        document.documentElement.style.setProperty('--tg-viewport-height', `${currentHeight}px`);
+      }
     }
-    const currentHeight = webApp.viewportHeight;
-    if (typeof currentHeight === 'number' && currentHeight > 0) {
-      document.documentElement.style.setProperty('--tg-viewport-height', `${currentHeight}px`);
+    if (typeof window !== 'undefined' && (window.scrollY !== 0 || window.scrollX !== 0)) {
+      window.scrollTo(0, 0);
+    }
+    if (document.documentElement.scrollTop !== 0) {
+      document.documentElement.scrollTop = 0;
+    }
+    if (document.body && document.body.scrollTop !== 0) {
+      document.body.scrollTop = 0;
     }
   } catch {
     // Ignore outside Telegram
@@ -205,9 +217,16 @@ export function initTelegramMiniApp(): TelegramInitConfig {
 
   try {
     if (webApp) {
-      webApp.ready?.();
-      webApp.expand?.();
-
+      try {
+        webApp.ready?.();
+      } catch {
+        // Ignore if unsupported
+      }
+      try {
+        webApp.expand?.();
+      } catch {
+        // Ignore if unsupported
+      }
       try {
         webApp.setHeaderColor?.(TOP_CHROME_HEX);
       } catch {
@@ -218,13 +237,23 @@ export function initTelegramMiniApp(): TelegramInitConfig {
       } catch {
         // Ignore if unsupported
       }
-
-      webApp.disableVerticalSwipes?.();
-      webApp.setBottomBarColor?.(BOTTOM_DOCK_HEX);
+      try {
+        webApp.disableVerticalSwipes?.();
+      } catch {
+        // Older Telegram clients may not support disableVerticalSwipes
+      }
+      try {
+        webApp.setBottomBarColor?.(BOTTOM_DOCK_HEX);
+      } catch {
+        // Ignore if unsupported
+      }
 
       syncViewportCssVars();
       if (!viewportListenerBound) {
         webApp.onEvent?.('viewportChanged', syncViewportCssVars);
+        if (typeof window !== 'undefined') {
+          window.addEventListener('resize', syncViewportCssVars);
+        }
         viewportListenerBound = true;
       }
     }

@@ -32,8 +32,6 @@ import {
 } from '../preview/previewMode';
 import { getSupabaseClient } from './client';
 
-export const STARS_DEBUG_ERRORS = true; // TEMP-DEBUG-STARS
-
 export interface RawPlayerRow {
   telegram_id: number | string;
   display_name: string;
@@ -508,8 +506,7 @@ export function mapBootstrapPayload(
 
 export async function extractReadableSupabaseError(
   error: unknown,
-  fallback: string,
-  options?: { preserveFunctionsFetchError?: boolean } // TEMP-DEBUG-STARS
+  fallback: string
 ): Promise<Error> {
   if (!error) return new Error(fallback);
 
@@ -520,9 +517,6 @@ export async function extractReadableSupabaseError(
     details?: string;
     context?: unknown;
   };
-  const starsDebug = Boolean(STARS_DEBUG_ERRORS && options?.preserveFunctionsFetchError); // TEMP-DEBUG-STARS
-  let debugStatus: number | undefined; // TEMP-DEBUG-STARS
-  let debugBody: string | undefined; // TEMP-DEBUG-STARS
 
   let rawMessage =
     error instanceof Error
@@ -535,11 +529,7 @@ export async function extractReadableSupabaseError(
   if (errObj.context && typeof (errObj.context as Response).clone === 'function') {
     try {
       const res = (errObj.context as Response).clone();
-      if (starsDebug && typeof res.status === 'number') debugStatus = res.status; // TEMP-DEBUG-STARS
       const bodyText = await res.text();
-      if (starsDebug && bodyText) { // TEMP-DEBUG-STARS
-        debugBody = bodyText.replace(/\s+/g, ' ').trim().slice(0, 150); // TEMP-DEBUG-STARS
-      } // TEMP-DEBUG-STARS
       if (bodyText) {
         try {
           const parsed = JSON.parse(bodyText) as { error?: string; message?: string; msg?: string };
@@ -560,9 +550,8 @@ export async function extractReadableSupabaseError(
   const code = typeof errObj.code === 'string' ? errObj.code : '';
 
   if (
-    !starsDebug && // TEMP-DEBUG-STARS
-    (errObj.name === 'FunctionsFetchError' ||
-      lower.includes('failed to send a request to the edge function'))
+    errObj.name === 'FunctionsFetchError' ||
+    lower.includes('failed to send a request to the edge function')
   ) {
     return new Error(
       "Edge Function 'telegram-auth' is not deployed or unreachable."
@@ -596,16 +585,7 @@ export async function extractReadableSupabaseError(
     );
   }
 
-  const outErr = new Error(rawMessage || fallback) as Error & { // TEMP-DEBUG-STARS
-    debugStatus?: number; // TEMP-DEBUG-STARS
-    debugBody?: string; // TEMP-DEBUG-STARS
-  }; // TEMP-DEBUG-STARS
-  if (starsDebug) { // TEMP-DEBUG-STARS
-    if (typeof errObj.name === 'string' && errObj.name) outErr.name = errObj.name; // TEMP-DEBUG-STARS
-    if (debugStatus !== undefined) outErr.debugStatus = debugStatus; // TEMP-DEBUG-STARS
-    if (debugBody !== undefined) outErr.debugBody = debugBody; // TEMP-DEBUG-STARS
-  } // TEMP-DEBUG-STARS
-  return outErr; // TEMP-DEBUG-STARS
+  return new Error(rawMessage || fallback);
 }
 
 function isEdgeFunctionUnavailable(error: unknown): boolean {
@@ -1076,9 +1056,7 @@ export async function createStarInvoiceRemote(itemId: string): Promise<CreateSta
     headers: initData ? { 'x-telegram-init-data': initData } : undefined,
   });
   if (error) {
-    throw await extractReadableSupabaseError(error, 'Could not start Telegram Stars payment', {
-      preserveFunctionsFetchError: true, // TEMP-DEBUG-STARS
-    });
+    throw await extractReadableSupabaseError(error, 'Could not start Telegram Stars payment');
   }
   const res = (data ?? {}) as Partial<CreateStarInvoiceResponse> & { error?: string };
   if (!res.orderId || !res.invoiceLink) {

@@ -25,7 +25,6 @@ import {
 } from '../game/starPayments';
 import { StorePurchaseError } from '../game/statsManager';
 import {
-  STARS_DEBUG_ERRORS, // TEMP-DEBUG-STARS
   checkStarOrderStatusRemote,
   createStarInvoiceRemote,
 } from '../services/supabase/dailylexApi';
@@ -156,14 +155,14 @@ export function StoreScreen({
     };
   }, []);
 
-  const showNotice = (msg: string, durationMs = 2400) => { // TEMP-DEBUG-STARS
+  const showNotice = (msg: string) => {
     setNotice(msg);
     if (noticeTimerRef.current !== null) {
       window.clearTimeout(noticeTimerRef.current);
     }
     noticeTimerRef.current = window.setTimeout(() => {
       setNotice(null);
-    }, durationMs); // TEMP-DEBUG-STARS
+    }, 2400);
   };
 
   const closePurchaseModal = () => {
@@ -304,16 +303,7 @@ export function StoreScreen({
       } else if (rawMsg.includes('payments_disabled') || rawMsg.includes('coming soon')) {
         showNotice('Payments are not enabled yet.');
       } else {
-        if (STARS_DEBUG_ERRORS) { // TEMP-DEBUG-STARS
-          const debugErr = err as { name?: string; message?: string; debugStatus?: number; debugBody?: string }; // TEMP-DEBUG-STARS
-          const errName = typeof debugErr?.name === 'string' && debugErr.name ? debugErr.name : 'Error'; // TEMP-DEBUG-STARS
-          const errMsg = (typeof debugErr?.message === 'string' && debugErr.message ? debugErr.message : String(err)).replace(/\s+/g, ' ').trim(); // TEMP-DEBUG-STARS
-          const shortBody = typeof debugErr?.debugBody === 'string' ? debugErr.debugBody.slice(0, 150) : ''; // TEMP-DEBUG-STARS
-          const statusPart = debugErr?.debugStatus !== undefined ? ` (status ${debugErr.debugStatus}${shortBody && !errMsg.includes(shortBody) ? `: ${shortBody}` : ''})` : ''; // TEMP-DEBUG-STARS
-          showNotice(`Could not start payment. [DEBUG] ${errName}: ${errMsg}${statusPart}`, 10000); // TEMP-DEBUG-STARS
-        } else { // TEMP-DEBUG-STARS
-          showNotice('Could not start payment. Please try again.');
-        } // TEMP-DEBUG-STARS
+        showNotice('Could not start payment. Please try again.');
       }
     } finally {
       clearSlowTimer();
@@ -374,64 +364,59 @@ export function StoreScreen({
   };
 
   return (
-    <div className="relative min-h-[var(--tg-viewport-stable-height,100dvh)] w-full bg-[#0B1326] bg-lex-grid text-[#EEF0FF] font-home-body antialiased selection:bg-[#10B981] selection:text-[#002113] flex justify-center overflow-x-hidden">
-      <div className="relative min-h-[var(--tg-viewport-stable-height,100dvh)] w-full max-w-[430px] mx-auto flex flex-col justify-between overflow-hidden px-4 pt-3 pb-4">
+    <div
+      data-testid="store-screen"
+      className="fixed top-0 left-0 right-0 h-[var(--tg-viewport-stable-height,100dvh)] w-full bg-[#0B1326] bg-lex-grid text-[#EEF0FF] font-home-body antialiased selection:bg-[#10B981] selection:text-[#002113] flex justify-center overflow-hidden overscroll-none"
+    >
+      <div className="relative h-full w-full max-w-[430px] mx-auto flex flex-col overflow-hidden px-4 pt-3 pb-4">
         {/* Non-shifting floating Store toast */}
         {notice && (
           <div
             role="status"
             aria-live="polite"
             data-testid="store-notice"
-            onClick={() => { // TEMP-DEBUG-STARS
-              if (!STARS_DEBUG_ERRORS || !notice.includes('[DEBUG]')) return; // TEMP-DEBUG-STARS
-              if (noticeTimerRef.current !== null) window.clearTimeout(noticeTimerRef.current); // TEMP-DEBUG-STARS
-              setNotice(null); // TEMP-DEBUG-STARS
-            }} // TEMP-DEBUG-STARS
-            className={
-              STARS_DEBUG_ERRORS && notice.includes('[DEBUG]') // TEMP-DEBUG-STARS
-                ? 'pointer-events-auto cursor-pointer fixed top-16 left-1/2 -translate-x-1/2 z-40 w-[calc(100vw-24px)] max-w-[400px] px-4 py-2.5 rounded-2xl bg-[#171F33]/95 backdrop-blur-md border border-[#4EDEA3]/45 text-[#EEF0FF] font-home-body text-[12px] leading-snug font-semibold shadow-xl shadow-black/50 text-center break-words' // TEMP-DEBUG-STARS
-                : 'pointer-events-none fixed top-16 left-1/2 -translate-x-1/2 z-40 px-4 py-2 rounded-full bg-[#171F33]/95 backdrop-blur-md border border-[#4EDEA3]/45 text-[#EEF0FF] font-home-body text-[13px] font-semibold shadow-xl shadow-black/50 whitespace-nowrap'
-            }
+            className="pointer-events-none fixed top-16 left-1/2 -translate-x-1/2 z-40 px-4 py-2 rounded-full bg-[#171F33]/95 backdrop-blur-md border border-[#4EDEA3]/45 text-[#EEF0FF] font-home-body text-[13px] font-semibold shadow-xl shadow-black/50 whitespace-nowrap"
           >
             {notice}
           </div>
         )}
 
-        {/* Main Content */}
-        <div className="relative z-10 flex flex-col gap-4">
-          {/* Header: Left 2x2 Logo + Store | Right Live Coin Pill + X Close */}
-          <header className="flex items-center justify-between gap-2 animate-card-in">
-            <div className="flex items-center gap-2.5">
-              <DailyLexLogo size="sm" />
-              <h1 className="font-home-display text-[20px] leading-[26px] tracking-[-0.2px] font-bold text-[#EEF0FF]">
-                Store
-              </h1>
-            </div>
+        {/* Fixed Header: Left 2x2 Logo + Store | Right Live Coin Pill + X Close */}
+        <header className="relative z-10 shrink-0 flex items-center justify-between gap-2 pb-3 animate-card-in">
+          <div className="flex items-center gap-2.5">
+            <DailyLexLogo size="sm" />
+            <h1 className="font-home-display text-[20px] leading-[26px] tracking-[-0.2px] font-bold text-[#EEF0FF]">
+              Store
+            </h1>
+          </div>
 
-            <div className="flex items-center gap-2">
-              <span
-                data-testid="store-coins"
-                role="status"
-                aria-label={`${profile.coins} coins`}
-                className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1 rounded-full bg-[#171F33]/85 backdrop-blur-md border border-[#283044] shadow-sm"
-              >
-                <CoinIcon className="w-4 h-4 shrink-0" />
-                <span className="font-home-mono text-[14px] leading-[18px] font-bold text-[#EEF0FF] tabular-nums">
-                  {profile.coins.toLocaleString('en-US')}
-                </span>
+          <div className="flex items-center gap-2">
+            <span
+              data-testid="store-coins"
+              role="status"
+              aria-label={`${profile.coins} coins`}
+              className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1 rounded-full bg-[#171F33]/85 backdrop-blur-md border border-[#283044] shadow-sm"
+            >
+              <CoinIcon className="w-4 h-4 shrink-0" />
+              <span className="font-home-mono text-[14px] leading-[18px] font-bold text-[#EEF0FF] tabular-nums">
+                {profile.coins.toLocaleString('en-US')}
               </span>
+            </span>
 
-              <button
-                type="button"
-                onClick={onClose}
-                data-testid="store-close"
-                aria-label="Close Store"
-                className="w-11 h-11 rounded-full bg-[#171F33]/90 hover:bg-[#222A3D] border border-[#283044] text-[#A3ABC4] hover:text-[#EEF0FF] inline-flex items-center justify-center transition-colors active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3]"
-              >
-                <X className="w-5 h-5" aria-hidden="true" />
-              </button>
-            </div>
-          </header>
+            <button
+              type="button"
+              onClick={onClose}
+              data-testid="store-close"
+              aria-label="Close Store"
+              className="w-11 h-11 rounded-full bg-[#171F33]/90 hover:bg-[#222A3D] border border-[#283044] text-[#A3ABC4] hover:text-[#EEF0FF] inline-flex items-center justify-center transition-colors active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3]"
+            >
+              <X className="w-5 h-5" aria-hidden="true" />
+            </button>
+          </div>
+        </header>
+
+        {/* Scrollable Store Content */}
+        <main className="relative z-10 flex-1 min-h-0 overflow-y-auto overscroll-contain no-scrollbar flex flex-col gap-4 pb-2">
 
           {/* 1. Board Themes (Horizontal Swipeable Carousel) */}
           <section aria-labelledby="themes-heading" className="flex flex-col gap-2 animate-card-in">
@@ -863,10 +848,10 @@ export function StoreScreen({
               })}
             </div>
           </section>
-        </div>
+        </main>
 
         {/* Bottom Navigation Bar (Shell Parity with Home) */}
-        <footer className="relative z-10 pt-3">
+        <footer className="relative z-10 shrink-0 pt-3">
           <nav aria-label="Primary navigation">
             <div
               role="tablist"
