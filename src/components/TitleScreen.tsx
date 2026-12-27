@@ -557,7 +557,7 @@ export function TitleScreen({
               className="w-full inline-flex items-center justify-center gap-2 min-h-[48px] px-3 py-3 rounded-[16px] bg-[#171F33]/80 backdrop-blur-md text-[#EEF0FF] font-home-body text-[13px] leading-[18px] font-semibold border border-[#283044] hover:bg-[#222A3D] active:scale-[0.98] transition-all duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3] cursor-pointer"
             >
               <Zap className="w-4 h-4 text-[#4EDEA3] shrink-0" aria-hidden="true" />
-              <span>Practice Mode</span>
+              <span>Play Practice Mode</span>
             </button>
           </div>
 
@@ -614,8 +614,8 @@ export function TitleScreen({
           </div>
         </div>
 
-        {/* Bottom Shell: Navigation + Footer Hint */}
-        <footer className="relative z-10 flex flex-col gap-2.5 pt-3">
+        {/* Bottom Shell: Navigation */}
+        <footer className="relative z-10 pt-3">
           <nav aria-label="Primary navigation">
             <div
               role="tablist"
@@ -685,10 +685,6 @@ export function TitleScreen({
               </button>
             </div>
           </nav>
-
-          <p className="text-center font-home-body text-[12px] leading-[16px] font-medium text-[#A3ABC4]">
-            Type or tap letters · Enter to submit · Backspace to delete
-          </p>
         </footer>
       </div>
 

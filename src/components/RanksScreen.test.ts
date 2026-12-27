@@ -18,7 +18,8 @@ test('TitleScreen keeps top rank badge tappable, removes Home XP bar and Ranking
   assert.match(source, /Next puzzle in/);
   assert.match(source, /-Day Milestone/);
   assert.doesNotMatch(source, />Rankings</);
-  assert.match(source, /className="w-full inline-flex items-center justify-center[\s\S]*?Practice Mode/);
+  assert.match(source, /className="w-full inline-flex items-center justify-center[\s\S]*?<span>Play Practice Mode<\/span>/);
+  assert.doesNotMatch(source, /Type or tap letters · Enter to submit · Backspace to delete/);
   assert.match(source, /data-testid="nav-leaderboard-tab"[\s\S]*?onClick=\{onOpenLeaderboard\}/);
 });
 

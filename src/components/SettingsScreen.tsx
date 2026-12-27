@@ -38,6 +38,7 @@ import {
   telegramHaptics,
 } from '../services/telegram/telegramApp';
 import { ChooseAvatarSheet } from './ChooseAvatarSheet';
+import { DailyLexLogo } from './DailyLexLogo';
 import { HowToPlayGuide } from './HowToPlayGuide';
 import { PlayerAvatar } from './PlayerAvatar';
 import type { HowToPlayView } from '../game/howToPlayContent';
@@ -185,15 +186,7 @@ export function SettingsScreen({
         {/* Top Bar (No Back Button, Main Tab Screen) */}
         <header className="relative z-10 flex items-center justify-between gap-2 pb-3 shrink-0 animate-card-in">
           <div className="flex items-center gap-2.5">
-            <div
-              className="grid grid-cols-2 gap-0.5 p-0.5 rounded-[6px] bg-[#171F33] border border-[#283044]"
-              aria-hidden="true"
-            >
-              <span className="w-2.5 h-2.5 rounded-[3px] bg-[#10B981]" />
-              <span className="w-2.5 h-2.5 rounded-[3px] bg-[#F59E0B]" />
-              <span className="w-2.5 h-2.5 rounded-[3px] bg-[#2D3449]" />
-              <span className="w-2.5 h-2.5 rounded-[3px] bg-[#10B981]/60" />
-            </div>
+            <DailyLexLogo size="sm" />
             <h1 className="font-home-headline text-[20px] leading-[26px] tracking-[-0.2px] font-bold text-[#EEF0FF]">
               Settings
             </h1>

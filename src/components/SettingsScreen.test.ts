@@ -369,3 +369,20 @@ test('Result sharing always uses Image plus emoji text with no shareStyle or emo
 
   assert.doesNotMatch(appSource, /shareStyle=\{/);
 });
+
+test('Store and Settings headers reuse compact DailyLexLogo while Home keeps default size and Leaderboard stays unchanged', () => {
+  const logoSource = readFileSync(resolve(process.cwd(), 'src/components/DailyLexLogo.tsx'), 'utf-8');
+  const storeSource = readFileSync(resolve(process.cwd(), 'src/components/StoreScreen.tsx'), 'utf-8');
+  const settingsSource = readFileSync(resolve(process.cwd(), 'src/components/SettingsScreen.tsx'), 'utf-8');
+  const titleSource = readFileSync(resolve(process.cwd(), 'src/components/TitleScreen.tsx'), 'utf-8');
+  const leaderboardSource = readFileSync(resolve(process.cwd(), 'src/components/LeaderboardScreen.tsx'), 'utf-8');
+
+  assert.match(logoSource, /size\?:\s*'default'\s*\|\s*'sm'/);
+  assert.match(logoSource, /size\s*=\s*'default'/);
+  assert.match(storeSource, /<DailyLexLogo size="sm" \/>/);
+  assert.match(settingsSource, /<DailyLexLogo size="sm" \/>/);
+  assert.doesNotMatch(storeSource, /bg-\[#10B981\]\/60/);
+  assert.doesNotMatch(settingsSource, /bg-\[#10B981\]\/60/);
+  assert.match(titleSource, /<DailyLexLogo \/>/);
+  assert.doesNotMatch(leaderboardSource, /DailyLexLogo/);
+});

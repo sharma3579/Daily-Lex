@@ -30,6 +30,7 @@ import {
 } from '../services/supabase/dailylexApi';
 import { openTelegramInvoice } from '../services/telegram/telegramApp';
 import { CoinIcon } from './CoinIcon';
+import { DailyLexLogo } from './DailyLexLogo';
 import { PlayerAvatar } from './PlayerAvatar';
 import { StarsTermsModal } from './StarsTermsModal';
 
@@ -382,15 +383,7 @@ export function StoreScreen({
           {/* Header: Left 2x2 Logo + Store | Right Live Coin Pill + X Close */}
           <header className="flex items-center justify-between gap-2 animate-card-in">
             <div className="flex items-center gap-2.5">
-              <div
-                className="grid grid-cols-2 gap-0.5 p-1 rounded-[8px] bg-[#171F33] border border-[#283044] shadow-sm"
-                aria-hidden="true"
-              >
-                <span className="w-2.5 h-2.5 rounded-[3px] bg-[#10B981]" />
-                <span className="w-2.5 h-2.5 rounded-[3px] bg-[#F59E0B]" />
-                <span className="w-2.5 h-2.5 rounded-[3px] bg-[#2D3449]" />
-                <span className="w-2.5 h-2.5 rounded-[3px] bg-[#10B981]/60" />
-              </div>
+              <DailyLexLogo size="sm" />
               <h1 className="font-home-display text-[20px] leading-[26px] tracking-[-0.2px] font-bold text-[#EEF0FF]">
                 Store
               </h1>
