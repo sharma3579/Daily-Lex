@@ -536,7 +536,10 @@ export async function shareScorecardViaTelegram(options: {
 }): Promise<'native-image' | 'telegram-link' | 'clipboard'> {
   const { shareText, launchUrl, imageBlob, fileName } = options;
 
+  const plainFullText = launchUrl ? `${launchUrl}\n${shareText}` : shareText;
+
   // Prefer Web Share API with PNG File when supported (iOS/Android Telegram WebViews & mobile browsers)
+  // Note: Web Share API only supports plain text, so the invite link stays on line 1 (no raw HTML tags).
   if (
     imageBlob &&
     typeof navigator !== 'undefined' &&
@@ -550,7 +553,7 @@ export async function shareScorecardViaTelegram(options: {
       if (canShareFiles) {
         await navigator.share({
           title: 'DailyLex Scorecard',
-          text: `${shareText}\nPlay Now: ${launchUrl}`,
+          text: plainFullText,
           files: [file],
         });
         return 'native-image';
@@ -560,6 +563,7 @@ export async function shareScorecardViaTelegram(options: {
     }
   }
 
+  // t.me/share/url places `url` on line 1 with the Mini App preview card below (plain text only, no HTML).
   const tgUrl = buildTelegramShareUrl(shareText, launchUrl);
   const webApp = getWindowTelegramWebApp();
   if (webApp?.openTelegramLink && isTelegramEnvironment()) {
@@ -573,7 +577,7 @@ export async function shareScorecardViaTelegram(options: {
 
   if (typeof navigator !== 'undefined' && navigator.clipboard) {
     try {
-      await navigator.clipboard.writeText(`${shareText}\nPlay Now: ${launchUrl}`);
+      await navigator.clipboard.writeText(plainFullText);
       return 'clipboard';
     } catch {
       // Fallback

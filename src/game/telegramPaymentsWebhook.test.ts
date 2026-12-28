@@ -241,7 +241,7 @@ test('webhook /start and /start@DailyLex_bot send welcome photo with plain-text 
   const { sendUpdate, fetchCalls, fromCalls } = loadWebhookHandler({ paymentsEnabled: false });
 
   const expectedCaption =
-    'Welcome to DailyLex! 🟩🟨⬛ One 5-letter word. Six tries. Everyone gets the same puzzle every day. Guess it, build your streak and climb the leaderboard. Tap Play to start!';
+    'Welcome to DailyLex! One 5-letter word. Six tries. Everyone gets the same puzzle every day. Guess it, build your streak and climb the leaderboard. Tap Play to start!';
   const expectedMarkup = {
     inline_keyboard: [
       [{ text: 'Play DailyLex', url: 'https://t.me/DailyLex_bot/dailylex' }],
@@ -288,7 +288,7 @@ test('webhook /start and /start@DailyLex_bot send welcome photo with plain-text 
 
 test('webhook /start falls back to sendMessage and logs error when sendPhoto fails', async () => {
   const expectedCaption =
-    'Welcome to DailyLex! 🟩🟨⬛ One 5-letter word. Six tries. Everyone gets the same puzzle every day. Guess it, build your streak and climb the leaderboard. Tap Play to start!';
+    'Welcome to DailyLex! One 5-letter word. Six tries. Everyone gets the same puzzle every day. Guess it, build your streak and climb the leaderboard. Tap Play to start!';
   const expectedMarkup = {
     inline_keyboard: [
       [{ text: 'Play DailyLex', url: 'https://t.me/DailyLex_bot/dailylex' }],

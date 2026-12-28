@@ -118,37 +118,47 @@ export function buildScorecardSpec(input: ScorecardInput): ScorecardSpec {
   };
 }
 
+const BOLD_DAILYL_EX = '𝗗𝗮𝗶𝗹𝘆𝗟𝗲𝘅';
+const BOLD_PRACTICE = '𝗣𝗿𝗮𝗰𝘁𝗶𝗰𝗲';
+
+function escapeHtmlAttr(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
 /**
- * Builds a compact spoiler-free share caption for Telegram chat previews and clipboard.
+ * Builds the 3 spoiler-free share body lines (placed directly below the launch link):
+ * Line 2: bold unicode game/result
+ * Line 3: streak and mm:ss time
+ * Line 4: challenge line
+ * Contains zero colored square grids and zero answer/guess letters.
  */
 export function buildSpoilerFreeShareText(input: ScorecardInput): string {
-  const score = input.won ? `${input.guesses.length}/${MAX_GUESSES}` : `X/${MAX_GUESSES}`;
+  const tries = input.won ? `${input.guesses.length}/${MAX_GUESSES}` : `X/${MAX_GUESSES}`;
   const hasPuzzleNumber = typeof input.puzzleNumber === 'number' && input.puzzleNumber > 0;
   const header =
     input.mode === 'daily'
       ? hasPuzzleNumber
-        ? `DailyLex #${input.puzzleNumber} · ${score}`
-        : `DailyLex · ${score}`
-      : `DailyLex Practice · ${score}`;
+        ? `${BOLD_DAILYL_EX} #${input.puzzleNumber} · ${tries}`
+        : `${BOLD_DAILYL_EX} · ${tries}`
+      : `${BOLD_DAILYL_EX} ${BOLD_PRACTICE} · ${tries}`;
 
-  const correctSq = input.tilePalette?.correct.emojiSquare ?? '🟩';
-  const misplacedSq = input.tilePalette?.misplaced.emojiSquare ?? '🟨';
-  const absentSq = input.tilePalette?.absent.emojiSquare ?? '⬛';
-
-  const rows = input.guesses.map((g, rowIdx) => {
-    const preEvaluated = input.rowEvaluations?.[rowIdx];
-    const rowEval =
-      preEvaluated && preEvaluated.length === 5
-        ? preEvaluated
-        : evaluateGuess(g, input.targetWord);
-    return rowEval
-      .map((s) => (s === 'correct' ? correctSq : s === 'present' ? misplacedSq : absentSq))
-      .join('');
-  });
-
-  const scorePart = input.mode === 'daily' && input.won ? ` · ${input.score} pts` : '';
+  const scorePart = input.mode === 'daily' && input.won ? ` · ⭐ ${input.score} pts` : '';
 
   return `${header}${scorePart}\n🔥 ${input.streak}d Streak · ⏱ ${formatTimer(
     input.elapsedSeconds
-  )}\n\n${rows.join('\n')}\n\nPlay Now 👇`;
+  )}\nCan you beat me? 👇`;
+}
+
+/**
+ * Builds the exact 4-line HTML parse_mode share message with a clickable "Play DailyLex"
+ * hyperlink on line 1 (for Bot API / inline-mode transports that support HTML parse_mode).
+ */
+export function buildHtmlShareMessage(input: ScorecardInput, launchUrl: string): string {
+  const safeUrl = escapeHtmlAttr(launchUrl.trim());
+  const firstLine = `<a href="${safeUrl}">Play DailyLex</a>`;
+  return `${firstLine}\n${buildSpoilerFreeShareText(input)}`;
 }

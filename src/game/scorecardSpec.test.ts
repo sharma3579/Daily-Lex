@@ -4,6 +4,7 @@ import { resolveTilePalette } from '../services/settings/settingsPreferences';
 import {
   SCORECARD_HEIGHT,
   SCORECARD_WIDTH,
+  buildHtmlShareMessage,
   buildScorecardSpec,
   buildSpoilerFreeShareText,
 } from './scorecardSpec';
@@ -44,28 +45,91 @@ test('buildScorecardSpec produces compact chat-safe aspect ratio and zero spoile
   assert.equal(serialized.includes('TRACE'), false);
 });
 
-test('buildSpoilerFreeShareText omits secret letters and includes score, streak, and Play Now CTA', () => {
-  const text = buildSpoilerFreeShareText({
+test('buildSpoilerFreeShareText and buildHtmlShareMessage format exact 4 lines without colored squares for win, loss, and practice', () => {
+  const inviteUrl = 'https://t.me/DailyLex_bot/dailylex?startapp=ABCD2345';
+
+  // Daily win
+  const winHtml = buildHtmlShareMessage(
+    {
+      mode: 'daily',
+      puzzleNumber: 18,
+      guesses: ['EARTH'],
+      targetWord: 'EARTH',
+      won: true,
+      elapsedSeconds: 12,
+      streak: 4,
+      xp: 120,
+      score: 900,
+    },
+    inviteUrl
+  );
+  assert.deepEqual(winHtml.split('\n'), [
+    '<a href="https://t.me/DailyLex_bot/dailylex?startapp=ABCD2345">Play DailyLex</a>',
+    '𝗗𝗮𝗶𝗹𝘆𝗟𝗲𝘅 #18 · 1/6 · ⭐ 900 pts',
+    '🔥 4d Streak · ⏱ 00:12',
+    'Can you beat me? 👇',
+  ]);
+  assert.equal(winHtml.toUpperCase().includes('EARTH'), false);
+  assert.equal(/[🟩🟨⬛🟦🟪⬜]/u.test(winHtml), false);
+
+  // Daily loss
+  const lossBody = buildSpoilerFreeShareText({
     mode: 'daily',
-    puzzleNumber: 343,
-    guesses: ['TRACE', 'EARTH'],
+    puzzleNumber: 18,
+    guesses: ['TRACE', 'STARE', 'CRATE', 'PLANE', 'SLATE', 'BLEAT'],
+    targetWord: 'EARTH',
+    won: false,
+    elapsedSeconds: 65,
+    streak: 4,
+    xp: 120,
+    score: 0,
+  });
+  assert.deepEqual(lossBody.split('\n'), [
+    '𝗗𝗮𝗶𝗹𝘆𝗟𝗲𝘅 #18 · X/6',
+    '🔥 4d Streak · ⏱ 01:05',
+    'Can you beat me? 👇',
+  ]);
+  assert.equal(lossBody.toUpperCase().includes('EARTH'), false);
+  assert.equal(/[🟩🟨⬛🟦🟪⬜]/u.test(lossBody), false);
+
+  // Practice win
+  const practiceWinBody = buildSpoilerFreeShareText({
+    mode: 'practice',
+    puzzleNumber: 18,
+    guesses: ['TRACE', 'CRATE', 'EARTH'],
     targetWord: 'EARTH',
     won: true,
-    elapsedSeconds: 42,
-    streak: 16,
-    xp: 480,
-    score: 886,
+    elapsedSeconds: 28,
+    streak: 4,
+    xp: 120,
+    score: 0,
   });
+  assert.deepEqual(practiceWinBody.split('\n'), [
+    '𝗗𝗮𝗶𝗹𝘆𝗟𝗲𝘅 𝗣𝗿𝗮𝗰𝘁𝗶𝗰𝗲 · 3/6',
+    '🔥 4d Streak · ⏱ 00:28',
+    'Can you beat me? 👇',
+  ]);
 
-  assert.ok(text.includes('DailyLex #343 · 2/6 · 886 pts'));
-  assert.ok(text.includes('16d Streak'));
-  assert.ok(text.includes('Play Now'));
-  assert.ok(text.includes('🟩🟩🟩🟩🟩'));
-  assert.equal(text.toUpperCase().includes('EARTH'), false);
-  assert.equal(text.toUpperCase().includes('TRACE'), false);
+  // Practice loss
+  const practiceLossBody = buildSpoilerFreeShareText({
+    mode: 'practice',
+    puzzleNumber: 18,
+    guesses: ['TRACE', 'STARE', 'CRATE', 'PLANE', 'SLATE', 'BLEAT'],
+    targetWord: 'EARTH',
+    won: false,
+    elapsedSeconds: 95,
+    streak: 4,
+    xp: 120,
+    score: 0,
+  });
+  assert.deepEqual(practiceLossBody.split('\n'), [
+    '𝗗𝗮𝗶𝗹𝘆𝗟𝗲𝘅 𝗣𝗿𝗮𝗰𝘁𝗶𝗰𝗲 · X/6',
+    '🔥 4d Streak · ⏱ 01:35',
+    'Can you beat me? 👇',
+  ]);
 });
 
-test('buildScorecardSpec and buildSpoilerFreeShareText use custom tilePalette colors', () => {
+test('buildScorecardSpec uses custom tilePalette colors while share text excludes colored boxes', () => {
   const palette = resolveTilePalette({
     correct: 'blue',
     misplaced: 'violet',
@@ -102,8 +166,7 @@ test('buildScorecardSpec and buildSpoilerFreeShareText use custom tilePalette co
     tilePalette: palette,
   });
 
-  assert.ok(text.includes('🟦🟦🟦🟦🟦'));
-  assert.ok(text.includes('🟪'));
+  assert.equal(/[🟩🟨⬛🟦🟪⬜]/u.test(text), false);
 });
 
 test('buildScorecardSpec and buildSpoilerFreeShareText do not fabricate #1 when puzzleNumber is null', () => {
@@ -131,5 +194,5 @@ test('buildScorecardSpec and buildSpoilerFreeShareText do not fabricate #1 when 
     xp: 40,
     score: 900,
   });
-  assert.ok(text.startsWith('DailyLex · 1/6'));
+  assert.ok(text.startsWith('𝗗𝗮𝗶𝗹𝘆𝗟𝗲𝘅 · 1/6'));
 });

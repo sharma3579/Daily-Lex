@@ -8,7 +8,7 @@ const PLAY_MINI_APP_URL = 'https://t.me/DailyLex_bot/dailylex';
 const OFFICIAL_CHANNEL_URL = 'https://t.me/dailylexofficial';
 const ANSWERS_CHANNEL_URL = 'https://t.me/dailylexanswer';
 const WELCOME_CAPTION =
-  'Welcome to DailyLex! 🟩🟨⬛ One 5-letter word. Six tries. Everyone gets the same puzzle every day. Guess it, build your streak and climb the leaderboard. Tap Play to start!';
+  'Welcome to DailyLex! One 5-letter word. Six tries. Everyone gets the same puzzle every day. Guess it, build your streak and climb the leaderboard. Tap Play to start!';
 const BOT_USERNAME = 'dailylex_bot';
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

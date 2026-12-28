@@ -210,7 +210,7 @@ export function OutcomeModal({
 
   const handleCopyTextOrImage = async () => {
     try {
-      await navigator.clipboard.writeText(`${shareText}\n${launchUrl}`);
+      await navigator.clipboard.writeText(`${launchUrl}\n${shareText}`);
       setShareFeedback('copied');
       setTimeout(() => setShareFeedback('idle'), 2200);
     } catch {
