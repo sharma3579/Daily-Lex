@@ -4,9 +4,11 @@ import {
   Flame,
   Gift,
   Home,
+  Loader2,
   Play,
   Settings,
   Store,
+  Swords,
   Trophy,
   Users,
   Zap,
@@ -44,11 +46,13 @@ interface TitleScreenProps {
   playerName?: string | null;
   playerId?: string | null;
   isPreviewMode?: boolean;
+  isCreatingMatchRoom?: boolean;
   onPreviewBlocked?: () => void;
   onStartGame: (mode: GameMode) => void;
   onOpenProfile: () => void;
   onOpenRanks?: () => void;
   onOpenInvite?: () => void;
+  onOpenFriendlyMatch?: () => void;
   onOpenLeaderboard: () => void;
   onOpenStore: () => void;
   onOpenSettings?: () => void;
@@ -101,11 +105,13 @@ export function TitleScreen({
   playerName,
   playerId,
   isPreviewMode = false,
+  isCreatingMatchRoom = false,
   onPreviewBlocked,
   onStartGame,
   onOpenProfile,
   onOpenRanks,
   onOpenInvite,
+  onOpenFriendlyMatch,
   onOpenLeaderboard,
   onOpenStore,
   onOpenSettings,
@@ -609,6 +615,38 @@ export function TitleScreen({
               </span>
               <span className="font-home-body text-[11px] leading-[15px] font-medium text-[#A3ABC4] text-center">
                 Invite a friend, get coins
+              </span>
+            </button>
+          </div>
+
+          {/* 8. Wide CTA: Match Room (Friendly Match) */}
+          <div className="animate-card-in">
+            <button
+              type="button"
+              data-testid="home-match-room-btn"
+              disabled={isCreatingMatchRoom}
+              onClick={() => onOpenFriendlyMatch?.()}
+              className="w-full inline-flex items-center justify-between gap-3 min-h-[52px] px-4 py-3 rounded-[16px] bg-[#171F33]/85 backdrop-blur-md text-[#EEF0FF] border border-[#4EDEA3]/35 hover:bg-[#222A3D] active:scale-[0.98] transition-all duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4EDEA3] cursor-pointer disabled:opacity-70 shadow-md shadow-black/25"
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-8 h-8 rounded-[10px] bg-[#10B981]/15 border border-[#4EDEA3]/30 flex items-center justify-center shrink-0">
+                  {isCreatingMatchRoom ? (
+                    <Loader2 className="w-4 h-4 text-[#4EDEA3] animate-spin" aria-hidden="true" />
+                  ) : (
+                    <Swords className="w-4 h-4 text-[#4EDEA3]" aria-hidden="true" />
+                  )}
+                </div>
+                <div className="flex flex-col items-start text-left min-w-0">
+                  <span className="font-home-display text-[14px] leading-[18px] font-bold text-[#EEF0FF]">
+                    {isCreatingMatchRoom ? 'Creating Room...' : 'Match Room'}
+                  </span>
+                  <span className="font-home-body text-[11px] leading-[15px] font-medium text-[#A3ABC4] truncate">
+                    Create a room &amp; race friends on the same word
+                  </span>
+                </div>
+              </div>
+              <span className="font-home-body text-[11px] leading-[15px] font-semibold text-[#4EDEA3] shrink-0">
+                {isCreatingMatchRoom ? '...' : 'New'}
               </span>
             </button>
           </div>

@@ -506,6 +506,25 @@ export function shareInviteLinkViaTelegram(inviteLink: string): void {
   openTelegramLinkOrWindow(shareUrl);
 }
 
+export function parseRoomCodeFromStartParam(startParam?: string | null): string | null {
+  const raw = (startParam ?? '').trim();
+  const match = /^room_([A-Za-z0-9]{6})$/i.exec(raw);
+  return match ? match[1].toUpperCase() : null;
+}
+
+export function buildTelegramRoomLink(roomCode: string): string {
+  const clean = roomCode.trim().toUpperCase();
+  return buildTelegramInviteLink(`room_${clean}`);
+}
+
+export function shareRoomLinkViaTelegram(roomCode: string): void {
+  const clean = roomCode.trim().toUpperCase();
+  const roomLink = buildTelegramRoomLink(clean);
+  const shareText = `Join my Friendly Match room (${clean}) on DailyLex! Same 5-letter word, up to 10 friends.`;
+  const shareUrl = buildTelegramShareUrl(shareText, roomLink);
+  openTelegramLinkOrWindow(shareUrl);
+}
+
 export function getTelegramBotLaunchUrl(): string {
   const explicitUrl = readViteEnv('VITE_TELEGRAM_BOT_URL');
   if (explicitUrl.length > 0) {

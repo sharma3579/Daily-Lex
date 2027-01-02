@@ -38,6 +38,10 @@ export function resolveActiveNotificationPopup(
 ): ActiveQueuedPopupType | null {
   if (
     input.gameStatus === 'playing' ||
+    input.gameStatus === 'friendly_room' ||
+    input.gameStatus === 'friendly_join' ||
+    input.gameStatus === 'friendly_full' ||
+    input.gameStatus === 'friendly_expired' ||
     input.showOutcomeModal ||
     input.showHelp ||
     input.showDailyHintConfirm ||

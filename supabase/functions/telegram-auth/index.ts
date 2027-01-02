@@ -340,11 +340,13 @@ Deno.serve(async (req: Request) => {
 
     // Link invite strictly from server-verified Telegram initData start_param (never browser URL)
     const rawStartParam = verified.startParam?.trim() ?? '';
+    const lowerStartParam = rawStartParam.toLowerCase();
     if (
       rawStartParam.length >= 4 &&
       rawStartParam.length <= 32 &&
       /^[A-Za-z0-9_-]+$/.test(rawStartParam) &&
-      rawStartParam.toLowerCase() !== 'practice'
+      lowerStartParam !== 'practice' &&
+      !lowerStartParam.startsWith('room_')
     ) {
       await adminClient.rpc('register_invite', {
         p_invited_id: telegramIdNum,

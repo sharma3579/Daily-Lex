@@ -337,3 +337,34 @@ export function buildPreviewLeaderboardEntries(
     },
   ];
 }
+
+export function buildPreviewFriendlyHubState() {
+  const now = Date.now();
+  return {
+    activeRooms: [],
+    history: [
+      {
+        id: 'preview_fmh_1',
+        roomCode: 'LEX74K',
+        playedAt: new Date(now - 3 * 3_600_000).toISOString(),
+        guessCount: 3,
+        timeTakenSeconds: 44,
+        solved: true,
+        finalRank: 2,
+        totalPlayers: 6,
+        word: 'CRANE',
+      },
+      {
+        id: 'preview_fmh_2',
+        roomCode: 'WORD9P',
+        playedAt: new Date(now - 26 * 3_600_000).toISOString(),
+        guessCount: 5,
+        timeTakenSeconds: 89,
+        solved: true,
+        finalRank: 1,
+        totalPlayers: 4,
+        word: 'STONE',
+      },
+    ],
+  };
+}

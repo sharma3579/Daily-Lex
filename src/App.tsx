@@ -31,6 +31,7 @@ import { soundEngine } from './game/sound';
 import {
   bindTelegramBackButton,
   initTelegramMiniApp,
+  parseRoomCodeFromStartParam,
   setTelegramClosingConfirmation,
   setVibrationEnabled,
   telegramHaptics,
@@ -84,6 +85,30 @@ import {
   getTodayLeaderboard,
   RankedLeaderboardEntry,
 } from './services/leaderboard/leaderboardService';
+import {
+  FriendlyHubState,
+  FriendlyRoomErrorInfo,
+  FriendlyRoomPreview,
+  FriendlyRoomState,
+  classifyFriendlyRoomError,
+} from './game/friendlyRoom';
+import {
+  createFriendlyRoomRemote,
+  fetchFriendlyHubStateRemote,
+  fetchFriendlyRoomStateRemote,
+  joinFriendlyRoomRemote,
+  previewFriendlyRoomRemote,
+  startFriendlyRoomRemote,
+  submitFriendlyGuessRemote,
+} from './services/supabase/friendlyRoomApi';
+import { buildPreviewFriendlyHubState } from './services/preview/previewMode';
+import { FriendlyMatchHubScreen } from './components/FriendlyMatchHubScreen';
+import { FriendlyRoomScreen } from './components/FriendlyRoomScreen';
+import { MatchRoomJoinScreen } from './components/MatchRoomJoinScreen';
+import {
+  MatchRoomStatusScreen,
+  MatchRoomStatusVariant,
+} from './components/MatchRoomStatusScreen';
 
 export default function App() {
   const [isSplashDismissed, setIsSplashDismissed] = useState(false);
@@ -93,6 +118,10 @@ export default function App() {
   );
 
   const telegramConfig = useMemo(() => initTelegramMiniApp(), []);
+  const pendingRoomCode = useMemo(
+    () => parseRoomCodeFromStartParam(telegramConfig.startParam),
+    [telegramConfig.startParam]
+  );
   const initialAutostart = useMemo(() => {
     if (typeof window === 'undefined') return false;
     const params = new URLSearchParams(window.location.search);
@@ -220,9 +249,29 @@ export default function App() {
   const [ranksSubView, setRanksSubView] = useState<RanksSubView>('overview');
   const [howToPlayView, setHowToPlayView] = useState<HowToPlayView>('closed');
 
+  // Friendly Match state
+  const [friendlyHubState, setFriendlyHubState] = useState<FriendlyHubState>({
+    activeRooms: [],
+    history: [],
+  });
+  const [isLoadingFriendlyHub, setIsLoadingFriendlyHub] = useState(false);
+  const [isCreatingFriendlyRoom, setIsCreatingFriendlyRoom] = useState(false);
+  const [isJoiningFriendlyRoom, setIsJoiningFriendlyRoom] = useState(false);
+  const [isStartingFriendlyRoom, setIsStartingFriendlyRoom] = useState(false);
+  const [isSubmittingFriendlyGuess, setIsSubmittingFriendlyGuess] = useState(false);
+  const [activeFriendlyRoom, setActiveFriendlyRoom] = useState<FriendlyRoomState | null>(null);
+  const [friendlyRoomError, setFriendlyRoomError] = useState<FriendlyRoomErrorInfo | null>(null);
+  const [pendingRoomPreview, setPendingRoomPreview] = useState<FriendlyRoomPreview | null>(null);
+  const [matchRoomStatusView, setMatchRoomStatusView] = useState<{
+    variant: MatchRoomStatusVariant;
+    message?: string;
+  } | null>(null);
+  const [joinScreenError, setJoinScreenError] = useState<string | null>(null);
+
   const toastTimerRef = useRef<number | null>(null);
   const outcomeTimerRef = useRef<number | null>(null);
   const hydratedAuthRef = useRef<boolean>(false);
+  const handledRoomDeepLinkRef = useRef<string | null>(null);
   const isSubmittingGuessRef = useRef<boolean>(false);
   const isRequestingHintRef = useRef<boolean>(false);
   const activeSlotsRef = useRef<string[]>(activeSlots);
@@ -339,6 +388,95 @@ export default function App() {
     if (!dailySession || hydratedAuthRef.current) return;
     hydratedAuthRef.current = true;
 
+    if (pendingRoomCode && handledRoomDeepLinkRef.current !== pendingRoomCode) {
+      handledRoomDeepLinkRef.current = pendingRoomCode;
+      preloadValidGuesses();
+      setMode('daily');
+      setFriendlyRoomError(null);
+      setJoinScreenError(null);
+      setMatchRoomStatusView(null);
+      setPendingRoomPreview(null);
+      setIsJoiningFriendlyRoom(true);
+      void (async () => {
+        const routeErrorToStatus = (err: unknown) => {
+          const info = classifyFriendlyRoomError(err);
+          if (info.code === 'room_full') {
+            setMatchRoomStatusView({ variant: 'full' });
+            setGameStatus('friendly_full');
+            return;
+          }
+          if (info.code === 'room_expired') {
+            setMatchRoomStatusView({ variant: 'expired' });
+            setGameStatus('friendly_expired');
+            return;
+          }
+          if (info.code === 'room_not_found') {
+            setMatchRoomStatusView({ variant: 'not_found' });
+            setGameStatus('friendly_expired');
+            return;
+          }
+          setFriendlyRoomError(info);
+          setGameStatus('friendly_hub');
+        };
+
+        try {
+          if (isPreviewMode) {
+            setMatchRoomStatusView({
+              variant: 'not_found',
+              message: 'Match Room invite links can only be opened inside Telegram.',
+            });
+            setGameStatus('friendly_expired');
+            return;
+          }
+
+          try {
+            const preview = await previewFriendlyRoomRemote(pendingRoomCode);
+            if (preview.roomStatus === 'full') {
+              setMatchRoomStatusView({ variant: 'full' });
+              setGameStatus('friendly_full');
+              return;
+            }
+            if (preview.roomStatus === 'expired') {
+              setMatchRoomStatusView({ variant: 'expired' });
+              setGameStatus('friendly_expired');
+              return;
+            }
+            if (preview.roomStatus === 'not_found') {
+              setMatchRoomStatusView({ variant: 'not_found' });
+              setGameStatus('friendly_expired');
+              return;
+            }
+            if (preview.alreadyJoined && preview.myStatus !== 'joined') {
+              const rejoined = await joinFriendlyRoomRemote(pendingRoomCode);
+              setActiveFriendlyRoom(rejoined);
+              setGameStatus('friendly_room');
+              return;
+            }
+            setPendingRoomPreview(preview);
+            setGameStatus('friendly_join');
+            return;
+          } catch (previewErr) {
+            const isMissingPreviewRpc =
+              previewErr instanceof Error && previewErr.message === 'preview_rpc_missing';
+            if (!isMissingPreviewRpc) {
+              routeErrorToStatus(previewErr);
+              return;
+            }
+          }
+
+          // Fallback when friendly_room_part5_preview_rpc.sql has not been executed yet
+          const joinedRoom = await joinFriendlyRoomRemote(pendingRoomCode);
+          setActiveFriendlyRoom(joinedRoom);
+          setGameStatus('friendly_room');
+        } catch (err) {
+          routeErrorToStatus(err);
+        } finally {
+          setIsJoiningFriendlyRoom(false);
+        }
+      })();
+      return;
+    }
+
     const savedPractice = loadPracticeSetRecord(activePlayerKey);
     if (savedPractice && savedPractice.won === null && savedPractice.activeOnBoard) {
       setMode('practice');
@@ -401,6 +539,8 @@ export default function App() {
     activePlayerKey,
     initialAutostart,
     telegramConfig.startParam,
+    pendingRoomCode,
+    isPreviewMode,
   ]);
 
   // Keep active Daily board synced if an offline guess/hint succeeds on Retry
@@ -520,15 +660,231 @@ export default function App() {
 
   const openHowToPlayGuide = useCallback(() => {
     setShowHelp(false);
-    setSettingsOrigin('playing');
+    setSettingsOrigin(gameStatus === 'friendly_room' ? 'friendly_room' : 'playing');
     setHowToPlayView('list');
     setGameStatus('settings');
-  }, []);
+  }, [gameStatus]);
 
   const openInvite = useCallback(() => {
     setGameStatus('invite');
     void refreshInvites();
   }, [refreshInvites]);
+
+  const refreshFriendlyHub = useCallback(async () => {
+    if (isPreviewMode) {
+      setFriendlyHubState(buildPreviewFriendlyHubState());
+      return;
+    }
+    setIsLoadingFriendlyHub(true);
+    try {
+      const hub = await fetchFriendlyHubStateRemote();
+      setFriendlyHubState(hub);
+    } catch {
+      // Preserve last hub snapshot on transient error
+    } finally {
+      setIsLoadingFriendlyHub(false);
+    }
+  }, [isPreviewMode]);
+
+  const routeFriendlyError = useCallback((err: unknown): FriendlyRoomErrorInfo => {
+    const info = classifyFriendlyRoomError(err);
+    if (info.code === 'room_full') {
+      setPendingRoomPreview(null);
+      setMatchRoomStatusView({ variant: 'full' });
+      setGameStatus('friendly_full');
+    } else if (info.code === 'room_expired') {
+      setPendingRoomPreview(null);
+      setMatchRoomStatusView({ variant: 'expired' });
+      setGameStatus('friendly_expired');
+    } else if (info.code === 'room_not_found') {
+      setPendingRoomPreview(null);
+      setMatchRoomStatusView({ variant: 'not_found' });
+      setGameStatus('friendly_expired');
+    } else {
+      setFriendlyRoomError(info);
+    }
+    return info;
+  }, []);
+
+  const handleCreateFriendlyRoom = useCallback(async () => {
+    if (isPreviewMode) {
+      notifyPreviewBlocked();
+      return;
+    }
+    if (isCreatingFriendlyRoom) return;
+    preloadValidGuesses();
+    setFriendlyRoomError(null);
+    setJoinScreenError(null);
+    setMatchRoomStatusView(null);
+    setPendingRoomPreview(null);
+    setIsCreatingFriendlyRoom(true);
+    try {
+      const created = await createFriendlyRoomRemote();
+      setActiveFriendlyRoom(created);
+      setGameStatus('friendly_room');
+    } catch (err) {
+      const info = classifyFriendlyRoomError(err);
+      setFriendlyRoomError(info);
+      setToastMessage(info.message || 'Could not create Match Room');
+    } finally {
+      setIsCreatingFriendlyRoom(false);
+    }
+  }, [isPreviewMode, notifyPreviewBlocked, isCreatingFriendlyRoom]);
+
+  const openFriendlyMatch = useCallback(() => {
+    void handleCreateFriendlyRoom();
+  }, [handleCreateFriendlyRoom]);
+
+  const handleJoinFriendlyRoom = useCallback(
+    async (roomCode: string) => {
+      if (isPreviewMode) {
+        notifyPreviewBlocked();
+        return;
+      }
+      if (isJoiningFriendlyRoom) return;
+      preloadValidGuesses();
+      setFriendlyRoomError(null);
+      setJoinScreenError(null);
+      setIsJoiningFriendlyRoom(true);
+      try {
+        const joined = await joinFriendlyRoomRemote(roomCode);
+        setActiveFriendlyRoom(joined);
+        setPendingRoomPreview(null);
+        setMatchRoomStatusView(null);
+        setGameStatus('friendly_room');
+      } catch (err) {
+        const info = routeFriendlyError(err);
+        if (
+          info.code !== 'room_full' &&
+          info.code !== 'room_expired' &&
+          info.code !== 'room_not_found'
+        ) {
+          setGameStatus('friendly_hub');
+        }
+      } finally {
+        setIsJoiningFriendlyRoom(false);
+      }
+    },
+    [isPreviewMode, notifyPreviewBlocked, isJoiningFriendlyRoom, routeFriendlyError]
+  );
+
+  const handleJoinAndPlayFromPreview = useCallback(
+    async (roomCode: string) => {
+      if (isPreviewMode) {
+        notifyPreviewBlocked();
+        return;
+      }
+      if (isJoiningFriendlyRoom) return;
+      preloadValidGuesses();
+      setFriendlyRoomError(null);
+      setJoinScreenError(null);
+      setIsJoiningFriendlyRoom(true);
+      try {
+        const joined = await joinFriendlyRoomRemote(roomCode);
+        let readyRoom = joined;
+        if (joined.playerState.status === 'joined') {
+          try {
+            readyRoom = await startFriendlyRoomRemote(roomCode);
+          } catch {
+            // If start fails transiently, still open the room cleanly
+          }
+        }
+        setActiveFriendlyRoom(readyRoom);
+        setPendingRoomPreview(null);
+        setMatchRoomStatusView(null);
+        setGameStatus('friendly_room');
+      } catch (err) {
+        const info = routeFriendlyError(err);
+        if (
+          info.code !== 'room_full' &&
+          info.code !== 'room_expired' &&
+          info.code !== 'room_not_found'
+        ) {
+          setJoinScreenError(info.message || 'Could not join room. Please try again.');
+        }
+      } finally {
+        setIsJoiningFriendlyRoom(false);
+      }
+    },
+    [isPreviewMode, notifyPreviewBlocked, isJoiningFriendlyRoom, routeFriendlyError]
+  );
+
+  const handleStartFriendlyRoom = useCallback(
+    async (roomCode: string) => {
+      setIsStartingFriendlyRoom(true);
+      try {
+        const updated = await startFriendlyRoomRemote(roomCode);
+        setActiveFriendlyRoom(updated);
+      } catch (err) {
+        const info = routeFriendlyError(err);
+        if (
+          info.code !== 'room_full' &&
+          info.code !== 'room_expired' &&
+          info.code !== 'room_not_found'
+        ) {
+          setGameStatus('friendly_hub');
+          void refreshFriendlyHub();
+        }
+      } finally {
+        setIsStartingFriendlyRoom(false);
+      }
+    },
+    [refreshFriendlyHub, routeFriendlyError]
+  );
+
+  const handleRefreshFriendlyRoom = useCallback(
+    async (roomCode: string) => {
+      try {
+        const updated = await fetchFriendlyRoomStateRemote(roomCode);
+        setActiveFriendlyRoom((prev) =>
+          prev && prev.roomCode === updated.roomCode ? updated : updated
+        );
+      } catch (err) {
+        const info = classifyFriendlyRoomError(err);
+        if (info.code === 'room_expired') {
+          setMatchRoomStatusView({ variant: 'expired' });
+          setGameStatus('friendly_expired');
+        }
+      }
+    },
+    []
+  );
+
+  const handleSubmitFriendlyGuess = useCallback(
+    async (roomCode: string, guess: string) => {
+      setIsSubmittingFriendlyGuess(true);
+      try {
+        const res = await submitFriendlyGuessRemote(roomCode, guess);
+        setActiveFriendlyRoom(res.roomState);
+        if (res.finished) {
+          void refreshFriendlyHub();
+        }
+        return {
+          success: true,
+          rowEvaluation: res.rowEvaluation,
+          finished: res.finished,
+          solved: res.solved,
+          guessCount: res.guessCount,
+        };
+      } catch (err) {
+        const info = classifyFriendlyRoomError(err);
+        if (info.code === 'room_expired') {
+          setMatchRoomStatusView({ variant: 'expired' });
+          setGameStatus('friendly_expired');
+        } else if (info.code === 'room_not_found') {
+          setMatchRoomStatusView({ variant: 'not_found' });
+          setGameStatus('friendly_expired');
+        }
+        return {
+          success: false,
+          error: err instanceof Error ? err.message : 'Could not submit guess',
+        };
+      } finally {
+        setIsSubmittingFriendlyGuess(false);
+      }
+    },
+    [refreshFriendlyHub]
+  );
 
   const openPauseModal = useCallback(
     (from?: Exclude<GameStatus, 'paused'>) => {
@@ -623,11 +979,20 @@ export default function App() {
       : 'loading';
     setTelegramClosingConfirmation(
       ready &&
-        gameStatus === 'playing' &&
-        guesses.length > 0 &&
-        roundWon === null
+        ((gameStatus === 'playing' && guesses.length > 0 && roundWon === null) ||
+          (gameStatus === 'friendly_room' &&
+            activeFriendlyRoom?.playerState.status === 'playing' &&
+            (activeFriendlyRoom.playerState.guesses.length ?? 0) > 0))
     );
-  }, [authStatus, dailySession, gameStatus, guesses.length, roundWon, isSplashDismissed]);
+  }, [
+    authStatus,
+    dailySession,
+    gameStatus,
+    guesses.length,
+    roundWon,
+    isSplashDismissed,
+    activeFriendlyRoom,
+  ]);
 
   // Shared streak check when app opens or day changes
   useEffect(() => {
@@ -1476,6 +1841,16 @@ export default function App() {
         } else {
           setGameStatus(settingsOrigin);
         }
+      } else if (
+        gameStatus === 'friendly_room' ||
+        gameStatus === 'friendly_join' ||
+        gameStatus === 'friendly_full' ||
+        gameStatus === 'friendly_expired'
+      ) {
+        setPendingRoomPreview(null);
+        setMatchRoomStatusView(null);
+        setJoinScreenError(null);
+        setGameStatus('title');
       } else {
         setGameStatus('title');
       }
@@ -1723,17 +2098,87 @@ export default function App() {
           playerName={currentUsername}
           playerId={playerIdentity?.telegramId ?? profile.userId}
           isPreviewMode={isPreviewMode}
+          isCreatingMatchRoom={isCreatingFriendlyRoom}
           onPreviewBlocked={notifyPreviewBlocked}
           onStartGame={startGame}
           onOpenProfile={() => setGameStatus('profile')}
           onOpenRanks={() => openRanks('title')}
           onOpenInvite={openInvite}
+          onOpenFriendlyMatch={openFriendlyMatch}
           onOpenLeaderboard={() => setGameStatus('leaderboard')}
           onOpenStore={() => openStore('title')}
           onOpenSettings={() => openSettings('title')}
           onClaimDailyReward={(coinsAwarded, doubled) =>
             claimDailyBonus(dailyInfo.dateKey, coinsAwarded, doubled)
           }
+        />
+      ) : gameStatus === 'friendly_join' && pendingRoomPreview ? (
+        <MatchRoomJoinScreen
+          preview={pendingRoomPreview}
+          isJoining={isJoiningFriendlyRoom}
+          errorMessage={joinScreenError}
+          onJoinAndPlay={() => void handleJoinAndPlayFromPreview(pendingRoomPreview.roomCode)}
+          onNotNow={() => {
+            setPendingRoomPreview(null);
+            setJoinScreenError(null);
+            setGameStatus('title');
+          }}
+        />
+      ) : gameStatus === 'friendly_full' ? (
+        <MatchRoomStatusScreen
+          variant="full"
+          message={matchRoomStatusView?.message}
+          isCreatingRoom={isCreatingFriendlyRoom}
+          onCreateRoom={() => void handleCreateFriendlyRoom()}
+          onBackHome={() => {
+            setMatchRoomStatusView(null);
+            setGameStatus('title');
+          }}
+        />
+      ) : gameStatus === 'friendly_expired' ? (
+        <MatchRoomStatusScreen
+          variant={matchRoomStatusView?.variant ?? 'expired'}
+          message={matchRoomStatusView?.message}
+          isCreatingRoom={isCreatingFriendlyRoom}
+          onCreateRoom={() => void handleCreateFriendlyRoom()}
+          onBackHome={() => {
+            setMatchRoomStatusView(null);
+            setGameStatus('title');
+          }}
+        />
+      ) : gameStatus === 'friendly_hub' ? (
+        <FriendlyMatchHubScreen
+          hubState={friendlyHubState}
+          isLoading={isLoadingFriendlyHub}
+          isCreatingRoom={isCreatingFriendlyRoom}
+          isJoiningRoom={isJoiningFriendlyRoom}
+          joinError={friendlyRoomError}
+          isPreviewMode={isPreviewMode}
+          onPreviewBlocked={notifyPreviewBlocked}
+          onCreateRoom={() => void handleCreateFriendlyRoom()}
+          onResumeRoom={(roomCode) => void handleJoinFriendlyRoom(roomCode)}
+          onDismissError={() => setFriendlyRoomError(null)}
+          onBack={() => {
+            setFriendlyRoomError(null);
+            setGameStatus('title');
+          }}
+        />
+      ) : gameStatus === 'friendly_room' && activeFriendlyRoom ? (
+        <FriendlyRoomScreen
+          roomState={activeFriendlyRoom}
+          theme={activeTheme}
+          tilePalette={tilePalette}
+          muted={!preferences.soundEffects}
+          isStartingRoom={isStartingFriendlyRoom}
+          isSubmittingGuess={isSubmittingFriendlyGuess}
+          onToggleMute={toggleMute}
+          onOpenHelp={() => setShowHelp(true)}
+          onStartRoom={handleStartFriendlyRoom}
+          onRefreshRoom={handleRefreshFriendlyRoom}
+          onSubmitGuess={handleSubmitFriendlyGuess}
+          onBack={() => {
+            setGameStatus('title');
+          }}
         />
       ) : gameStatus === 'invite' ? (
         <InviteScreen

@@ -37,6 +37,11 @@ export type GameStatus =
   | 'profile'
   | 'ranks'
   | 'invite'
+  | 'friendly_hub'
+  | 'friendly_join'
+  | 'friendly_room'
+  | 'friendly_full'
+  | 'friendly_expired'
   | 'leaderboard'
   | 'settings';
 export type GameMode = 'daily' | 'practice';
