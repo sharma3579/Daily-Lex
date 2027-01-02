@@ -84,6 +84,8 @@ export interface FriendlyActiveRoomSummary {
   maxPlayers: number;
 }
 
+export type FriendlyMatchOutcome = 'won' | 'lost' | 'draw';
+
 export interface FriendlyMatchHistoryItem {
   id: string;
   roomCode: string;
@@ -94,6 +96,8 @@ export interface FriendlyMatchHistoryItem {
   finalRank: number | null;
   totalPlayers: number;
   word: string;
+  coinsEarned?: number;
+  outcome?: FriendlyMatchOutcome;
 }
 
 export interface FriendlyHubState {
@@ -212,6 +216,42 @@ export function formatRoomCountdownHms(expiresAtIso: string | null, nowMs = Date
   const mins = Math.floor((diffSec % 3600) / 60);
   const secs = diffSec % 60;
   return `${hours}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+export function formatRoomCountdownPaddedHms(
+  expiresAtIso: string | null,
+  nowMs = Date.now()
+): string {
+  if (!expiresAtIso) return '00:00:00';
+  const expiresMs = Date.parse(expiresAtIso);
+  if (!Number.isFinite(expiresMs)) return '00:00:00';
+  const diffSec = Math.max(0, Math.floor((expiresMs - nowMs) / 1000));
+  const hours = Math.floor(diffSec / 3600);
+  const mins = Math.floor((diffSec % 3600) / 60);
+  const secs = diffSec % 60;
+  return `${String(hours).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+export function filterActiveValidRooms(
+  rooms: readonly FriendlyActiveRoomSummary[],
+  nowMs = Date.now()
+): FriendlyActiveRoomSummary[] {
+  return rooms.filter((room) => {
+    const expiresMs = Date.parse(room.expiresAt);
+    return Number.isFinite(expiresMs) && expiresMs > nowMs;
+  });
+}
+
+export function resolveFriendlyMatchOutcome(
+  item: FriendlyMatchHistoryItem
+): FriendlyMatchOutcome {
+  if (item.outcome === 'won' || item.outcome === 'lost' || item.outcome === 'draw') {
+    return item.outcome;
+  }
+  if (item.solved && item.finalRank === 1) {
+    return 'won';
+  }
+  return 'lost';
 }
 
 export function computeRoomRemainingPercent(

@@ -732,8 +732,11 @@ export default function App() {
   }, [isPreviewMode, notifyPreviewBlocked, isCreatingFriendlyRoom]);
 
   const openFriendlyMatch = useCallback(() => {
-    void handleCreateFriendlyRoom();
-  }, [handleCreateFriendlyRoom]);
+    preloadValidGuesses();
+    setFriendlyRoomError(null);
+    setGameStatus('friendly_hub');
+    void refreshFriendlyHub();
+  }, [refreshFriendlyHub]);
 
   const handleJoinFriendlyRoom = useCallback(
     async (roomCode: string) => {
@@ -2098,7 +2101,6 @@ export default function App() {
           playerName={currentUsername}
           playerId={playerIdentity?.telegramId ?? profile.userId}
           isPreviewMode={isPreviewMode}
-          isCreatingMatchRoom={isCreatingFriendlyRoom}
           onPreviewBlocked={notifyPreviewBlocked}
           onStartGame={startGame}
           onOpenProfile={() => setGameStatus('profile')}
@@ -2149,6 +2151,7 @@ export default function App() {
       ) : gameStatus === 'friendly_hub' ? (
         <FriendlyMatchHubScreen
           hubState={friendlyHubState}
+          coins={profile.coins}
           isLoading={isLoadingFriendlyHub}
           isCreatingRoom={isCreatingFriendlyRoom}
           isJoiningRoom={isJoiningFriendlyRoom}
@@ -2162,6 +2165,9 @@ export default function App() {
             setFriendlyRoomError(null);
             setGameStatus('title');
           }}
+          onOpenLeaderboard={() => setGameStatus('leaderboard')}
+          onOpenStore={() => openStore('title')}
+          onOpenSettings={() => openSettings('title')}
         />
       ) : gameStatus === 'friendly_room' && activeFriendlyRoom ? (
         <FriendlyRoomScreen

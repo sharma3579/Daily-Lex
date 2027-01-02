@@ -180,6 +180,13 @@ function normalizeHistoryItems(raw: unknown): FriendlyMatchHistoryItem[] {
   if (!Array.isArray(raw)) return [];
   return raw.map((item, idx) => {
     const row = (item ?? {}) as Record<string, unknown>;
+    const rawOutcome = typeof row.outcome === 'string' ? row.outcome.toLowerCase() : '';
+    const outcome =
+      rawOutcome === 'won' || rawOutcome === 'lost' || rawOutcome === 'draw'
+        ? rawOutcome
+        : undefined;
+    const rawCoins = Number(row.coinsEarned ?? row.coins_earned ?? 0);
+    const coinsEarned = Number.isFinite(rawCoins) ? Math.max(0, Math.round(rawCoins)) : 0;
     return {
       id: typeof row.id === 'string' ? row.id : `fmh_${idx}`,
       roomCode: String(row.roomCode ?? '').trim().toUpperCase(),
@@ -193,6 +200,8 @@ function normalizeHistoryItems(raw: unknown): FriendlyMatchHistoryItem[] {
           : null,
       totalPlayers: Math.max(1, Number(row.totalPlayers ?? 1) || 1),
       word: String(row.word ?? '').trim().toUpperCase(),
+      coinsEarned,
+      ...(outcome ? { outcome } : {}),
     };
   });
 }

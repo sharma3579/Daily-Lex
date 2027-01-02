@@ -8,12 +8,15 @@ import {
   FRIENDLY_ROOM_POLL_INTERVAL_MS,
   classifyFriendlyRoomError,
   computeRoomRemainingPercent,
+  filterActiveValidRooms,
   formatFriendlyRankLabel,
   formatRoomCountdownHms,
+  formatRoomCountdownPaddedHms,
   formatRoomExpiryRemaining,
   formatShortPlayerName,
   isFriendlyRoomFinished,
   isFriendlyRoomPrivacyLocked,
+  resolveFriendlyMatchOutcome,
   resolveRoomPlayersWithHost,
   sortFriendlyLeaderboard,
 } from './friendlyRoom';
@@ -311,4 +314,84 @@ test('friendly_room_part5_preview_rpc.sql is strictly additive with zero destruc
   assert.equal(/\b(DROP|TRUNCATE|DELETE)\b/i.test(p5), false);
   assert.match(p5, /preview_friendly_room/i);
   assert.match(p5, /get_friendly_room_state/i);
+});
+
+test('Friendly Matches hub helpers filter expired rooms, format HH:MM:SS, and resolve outcomes', () => {
+  const now = Date.parse('2026-01-01T12:00:00Z');
+  assert.equal(formatRoomCountdownPaddedHms('2026-01-01T13:42:10Z', now), '01:42:10');
+  assert.equal(formatRoomCountdownPaddedHms('2026-01-01T11:59:59Z', now), '00:00:00');
+
+  const rooms = filterActiveValidRooms(
+    [
+      {
+        roomCode: 'LIVE01',
+        createdAt: '2026-01-01T10:00:00Z',
+        expiresAt: '2026-01-01T15:00:00Z',
+        isCreator: true,
+        status: 'playing',
+        guessCount: 2,
+        playerCount: 3,
+        maxPlayers: 10,
+      },
+      {
+        roomCode: 'DONE01',
+        createdAt: '2026-01-01T06:00:00Z',
+        expiresAt: '2026-01-01T12:00:00Z',
+        isCreator: false,
+        status: 'playing',
+        guessCount: 4,
+        playerCount: 4,
+        maxPlayers: 10,
+      },
+    ],
+    now
+  );
+  assert.deepEqual(
+    rooms.map((r) => r.roomCode),
+    ['LIVE01']
+  );
+
+  assert.equal(
+    resolveFriendlyMatchOutcome({
+      id: '1',
+      roomCode: 'AAAAAA',
+      playedAt: '2026-01-01T10:00:00Z',
+      guessCount: 3,
+      timeTakenSeconds: 40,
+      solved: true,
+      finalRank: 1,
+      totalPlayers: 4,
+      word: 'CRANE',
+    }),
+    'won'
+  );
+  assert.equal(
+    resolveFriendlyMatchOutcome({
+      id: '2',
+      roomCode: 'BBBBBB',
+      playedAt: '2026-01-01T09:00:00Z',
+      guessCount: 6,
+      timeTakenSeconds: 90,
+      solved: false,
+      finalRank: null,
+      totalPlayers: 4,
+      word: 'STONE',
+    }),
+    'lost'
+  );
+  assert.equal(
+    resolveFriendlyMatchOutcome({
+      id: '3',
+      roomCode: 'CCCCCC',
+      playedAt: '2026-01-01T08:00:00Z',
+      guessCount: 4,
+      timeTakenSeconds: 50,
+      solved: true,
+      finalRank: 1,
+      totalPlayers: 2,
+      word: 'PLANT',
+      outcome: 'draw',
+    }),
+    'draw'
+  );
 });
